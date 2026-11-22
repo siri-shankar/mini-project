@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Medical History | MediKiosk</title>
+
+    <link rel="stylesheet" href="history.css">
+</head>
+
+<body>
+
+    <header>
+        <h2>MediKiosk</h2>
+        <a href="dashboard.html">Back to Dashboard</a>
+    </header>
+
+    <main class="container">
+
+        <h1>Patient Medical History</h1>
+
+        <p>
+            Enter the patient's medical history below.
+        </p>
+
+        <form id="historyForm">
+
+            <label for="patientId">
+                Patient ID
+            </label>
+
+            <input
+                type="number"
+                id="patientId"
+                value="6"
+                min="1"
+                required
+            >
+
+            <label for="historyText">
+                Medical History
+            </label>
+
+            <textarea
+                id="historyText"
+                rows="8"
+                placeholder="Enter symptoms, allergies, medications and previous illnesses..."
+                required
+            ></textarea>
+
+            <button type="submit" id="saveButton">
+                Save Medical History
+            </button>
+
+        </form>
+
+        <p id="historyMessage" aria-live="polite"></p>
+
+        <section>
+            <h2>Saved Medical History</h2>
+
+            <button type="button" id="loadHistoryButton">
+                View Medical History
+            </button>
+
+            <div id="historyList"></div>
+
+            <button type="button" id="generateSummaryButton">
+                 Generate AI Summary
+            </button>
+
+            <div id="summaryResult"></div>
+        </section>
+
+    </main>
+
+    <script src="history.js"></script>
+
+</body>
+</html>
