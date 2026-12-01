@@ -47,7 +47,7 @@ def extract_text(image_path, lang="kan"):
     )
 
     # Try to recognize the first line separately
-    top_height = max(1, gray.height // 3)
+    top_height = max(1, gray.height // 5)
     name_area = gray.crop(
         (0, 0, gray.width, gray.height//5)
     )

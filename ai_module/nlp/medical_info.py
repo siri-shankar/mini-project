@@ -25,7 +25,7 @@ def extract_medical_info(text):
         "medicines": medicines,
         "allergies": allergies
     }
-
+ 
 
 if __name__ == "__main__":
     patient_text = (

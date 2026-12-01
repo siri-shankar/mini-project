@@ -1,98 +1,170 @@
-
 import sys
 import re
+import unicodedata
 from pathlib import Path
-import easyocr
 
-# Import existing NLP function
-sys.path.insert(
-    0,
-    str(Path(__file__).resolve().parent / "nlp")
-)
+BASE_FOLDER = Path(__file__).resolve().parent
+
+sys.path.insert(0, str(BASE_FOLDER / "nlp"))
 
 from medical_extraction import extract_medical_info
+from ocr.multilingual_ocr import extract_text
 
 
-def correct_ocr_text(results):
-    """Correct common OCR formatting errors."""
+# ---------- MULTILINGUAL LABELS ----------
 
-    lines = [str(item).strip() for item in results]
+LABELS = {
+    "kannada": {
+        "patient_name": ["ರೋಗಿಯ ಹೆಸರು", "ಹೆಸರು"],
+        "age": ["ವಯಸ್ಸು", "ವಯಸು"],
+        "symptoms": ["ಲಕ್ಷಣಗಳು", "ಲಕ್ಷಣ"],
+        "duration": ["ಅವಧಿ"],
+        "medicine": ["ಔಷಧಿ", "ಔಷಧ"]
+    },
 
-    # Fix Age; 25 to Age: 25
-    lines = [
-        re.sub(
+    "hindi": {
+        "patient_name": ["रोगी का नाम", "नाम"],
+        "age": ["आयु", "उम्र", "अायु", "उमर"],
+        "symptoms": ["लक्षण"],
+        "duration": ["अवधि"],
+        "medicine": ["दवा", "दवाई"]
+    }
+}
+
+
+# ---------- NORMALIZE TEXT ----------
+
+def normalize_text(text):
+
+    text = unicodedata.normalize("NFKC", text)
+
+    output = []
+
+    for char in text:
+
+        if char.isdecimal():
+            output.append(
+                str(unicodedata.decimal(char))
+            )
+
+        elif unicodedata.category(char) == "Cf":
+            continue
+
+        else:
+            output.append(char)
+
+    return "".join(output)
+
+
+# ---------- MEDICAL EXTRACTION ----------
+
+def extract_multilingual_info(text, language):
+
+    text = normalize_text(text)
+
+    if language == "english":
+
+        text = re.sub(
             r"^Age\s*;",
             "Age:",
-            line,
-            flags=re.IGNORECASE
+            text,
+            flags=re.IGNORECASE | re.MULTILINE
         )
-        for line in lines
-    ]
 
-    # Fix Duration: / 3 / ... / days
-    for i, line in enumerate(lines):
+        return extract_medical_info(text)
 
-        if re.fullmatch(
-            r"Duration\s*:",
-            line,
-            flags=re.IGNORECASE
-        ):
+    info = {
+        "patient_name": None,
+        "age": None,
+        "symptoms": None,
+        "duration": None,
+        "medicine": None
+    }
 
-            if i + 1 >= len(lines):
-                break
+    lines = text.splitlines()
 
-            number = lines[i + 1].strip()
+    for line in lines:
 
-            if not number.isdigit():
-                break
+        line = line.strip()
 
-            # Find separated duration unit
-            for j in range(i + 2, len(lines)):
+        for key, labels in LABELS[language].items():
 
-                if re.fullmatch(
-                    r"days?|weeks?|months?",
-                    lines[j],
-                    flags=re.IGNORECASE
-                ):
+            for label in labels:
 
-                    lines[i] = (
-                        f"Duration: {number} {lines[j]}"
-                    )
+                label = normalize_text(label)
 
-                    # Remove unit and number from old positions
-                    lines.pop(j)
-                    lines.pop(i + 1)
+                pattern = (
+                    r"^" + re.escape(label)
+                    + r"(?=\s|[:：;]|$)"
+                    + r"\s*[:：;]?\s*(.*)$"
+                )
+
+                match = re.match(pattern, line)
+
+                if match:
+
+                    value = match.group(1).strip()
+
+                    if value:
+
+                        if key == "age":
+
+                            age = re.search(
+                                r"\d+", value
+                            )
+
+                            if age:
+                                info[key] = age.group()
+
+                        else:
+                            info[key] = value
+
                     break
 
-            break
+    # ---------- AGE FALLBACK ----------
 
-    # Join Symptoms label with its value
-    for i, line in enumerate(lines):
+    # Detect age using number and age unit
+    # if the OCR label contains spelling errors.
 
-        if re.fullmatch(
-            r"Symptoms\s*:",
-            line,
-            flags=re.IGNORECASE
-        ):
+    if info["age"] is None:
 
-            if i + 1 < len(lines):
-                next_line = lines[i + 1]
+        if language == "hindi":
 
-                if not re.match(
-                    r"^(Patient Name|Age|Duration|Medicine)\s*:",
-                    next_line,
-                    flags=re.IGNORECASE
-                ):
-                    lines[i] = f"Symptoms: {next_line}"
-                    lines.pop(i + 1)
+            age_pattern = (
+                r"(?<!\d)(\d{1,3})"
+                r"\s*(?:वर्ष|साल)"
+            )
 
-            break
+        else:
 
-    return "\n".join(lines)
+            age_pattern = (
+                r"(?<!\d)(\d{1,3})"
+                r"\s*(?:ವರ್ಷಗಳು|ವರ್ಷ|ವಯಸ್ಸು)"
+            )
 
+        candidates = []
+
+        for line in lines:
+
+            match = re.search(age_pattern, line)
+
+            if match:
+
+                age = int(match.group(1))
+
+                if 0 <= age <= 120:
+                    candidates.append(str(age))
+
+        # Avoid guessing when multiple ages exist
+        if len(candidates) == 1:
+            info["age"] = candidates[0]
+
+    return info
+
+
+# ---------- FORMAT MEDICAL REPORT ----------
 
 def format_medical_report(info):
-    """Create a readable medical report."""
 
     labels = {
         "patient_name": "Patient Name",
@@ -105,65 +177,110 @@ def format_medical_report(info):
     report = []
 
     for key, label in labels.items():
+
         value = info.get(key)
-        report.append(
-            f"{label}: {value if value else 'Not detected'}"
-        )
+
+        if value is None or value == "":
+            value = "Not detected"
+
+        report.append(f"{label}: {value}")
 
     return "\n".join(report)
 
 
+# ---------- MAIN PROGRAM ----------
+
 def main():
 
-    # Locate English sample report
-    image_path = (
-        Path(__file__).resolve().parent
-        / "ocr"
-        / "sample_report.png"
-    )
+    print("\n===== MEDIKIOSK OCR + NLP =====")
 
-    if not image_path.exists():
+    print("1. English")
+    print("2. Hindi")
+    print("3. Kannada")
+
+    choice = input(
+        "\nSelect language: "
+    ).strip()
+
+    languages = {
+        "1": "english",
+        "2": "hindi",
+        "3": "kannada"
+    }
+
+    language = languages.get(choice)
+
+    if language is None:
+        print("Invalid choice.")
+        return
+
+    images = {
+        "english": "sample_report.png",
+        "hindi": "hindi_report.png",
+        "kannada": "kannada_report.png"
+    }
+
+    default_name = images[language]
+
+    print(f"\nDefault image: {default_name}")
+
+    custom_path = input(
+        "Enter image path or press Enter: "
+    ).strip().strip('"')
+
+    if custom_path:
+
+        image_path = Path(custom_path)
+
+        if not image_path.is_absolute():
+            image_path = BASE_FOLDER.parent / image_path
+
+    else:
+
+        image_path = (
+            BASE_FOLDER / "ocr" / default_name
+        )
+
+    if not image_path.is_file():
         print("Image not found:", image_path)
         return
 
-    # Initialize EasyOCR
-    reader = easyocr.Reader(
-        ["en"],
-        gpu=False
-    )
+    try:
 
-    # Read text from image
-    results = reader.readtext(
-        str(image_path),
-        detail=0,
-        paragraph=False
-    )
+        print("\nProcessing report...")
+        print("Please wait...")
 
-    # Show original OCR output
-    print("\n--- Original OCR Text ---\n")
+        text = extract_text(
+            image_path,
+            language
+        )
 
-    for line in results:
-        print(line)
+        if not text.strip():
+            print("No text detected.")
+            return
 
-    # Correct OCR formatting
-    corrected_text = correct_ocr_text(results)
+        print("\n--- OCR EXTRACTED TEXT ---\n")
+        print(text)
 
-    print("\n--- Corrected OCR Text ---\n")
-    print(corrected_text)
+        medical_info = extract_multilingual_info(
+            text,
+            language
+        )
 
-    # Extract medical information
-    medical_info = extract_medical_info(
-        corrected_text
-    )
+        print("\n--- FINAL MEDICAL REPORT ---\n")
 
-    print("\n--- NLP Extracted Information ---\n")
+        print(
+            format_medical_report(medical_info)
+        )
 
-    for key, value in medical_info.items():
-        print(f"{key}: {value}")
+        print(
+            "\nIMPORTANT: Verify medical details "
+            "against the original report."
+        )
 
-    # Show formatted report
-    print("\n--- Final Medical Report ---\n")
-    print(format_medical_report(medical_info))
+    except Exception as error:
+
+        print("\nError:", error)
 
 
 if __name__ == "__main__":
