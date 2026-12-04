@@ -5,6 +5,7 @@ const passwordInput = document.getElementById("doctorPassword");
 const togglePassword = document.getElementById("togglePassword");
 const loginMessage = document.getElementById("loginMessage");
 
+// Show and hide password
 togglePassword.addEventListener("click", function () {
     if (passwordInput.type === "password") {
         passwordInput.type = "text";
@@ -15,6 +16,7 @@ togglePassword.addEventListener("click", function () {
     }
 });
 
+// Login form submission
 loginForm.addEventListener("submit", function (event) {
     event.preventDefault();
 
@@ -22,12 +24,19 @@ loginForm.addEventListener("submit", function (event) {
     const password = passwordInput.value.trim();
 
     if (!email || !password) {
-        loginMessage.textContent = "Please enter your email and password.";
+        loginMessage.textContent =
+            "Please enter your email and password.";
         loginMessage.style.color = "#dc2626";
         return;
     }
 
-    loginMessage.textContent =
-        "Doctor authentication is not connected yet. Please wait for backend integration.";
-    loginMessage.style.color = "#b45309";
+    // FRONTEND DEMO ONLY
+    // Real doctor authentication will be connected through Flask later.
+
+    loginMessage.textContent = "Login successful! Opening dashboard...";
+    loginMessage.style.color = "#15803d";
+
+    setTimeout(function () {
+        window.location.href = "doctor-dashboard.html";
+    }, 1000);
 });
