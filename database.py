@@ -104,6 +104,16 @@ def create_tables():
             FOREIGN KEY (summary_id) REFERENCES AI_Summaries(summary_id)
         )
     """)
+        # Doctors table - for doctor login
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS Doctors (
+            doctor_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
     
     connection.commit()
     connection.close()

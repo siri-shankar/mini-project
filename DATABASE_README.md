@@ -82,6 +82,10 @@ All database operations are implemented in `database.py`.
 
 - `add_doctor_review(summary_id, review_status, doctor_comments)` – Stores a doctor's review of an AI summary.
 - `view_doctor_reviews(summary_id)` – Displays reviews associated with a summary.
+### I. Doctor login operations
+
+- The `Doctors` table stores doctor IDs, names, unique email addresses, password hashes and account creation timestamps.
+- Passwords must be securely hashed before storage. Plain-text passwords must never be stored.
 
 ## 6. Setup Instructions
 
