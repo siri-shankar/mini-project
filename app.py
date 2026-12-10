@@ -205,25 +205,41 @@ def save_patient_review(patient_id):
         return jsonify({"error": "Patient not found"}), 404
 
     data = request.get_json(silent=True) or {}
+
+    summary_id = data.get("summary_id")
     doctor_notes = data.get("doctor_notes", "")
 
-    if not isinstance(doctor_notes, str):
-        return jsonify({"error": "Doctor notes must be text"}), 400
+    if not isinstance(doctor_notes, str) or not doctor_notes.strip():
+        return jsonify({"error": "Doctor notes are required"}), 400
+
+    if summary_id is None:
+        return jsonify({"error": "Summary ID is required"}), 400
+
+    try:
+        summary_id = int(summary_id)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid summary ID"}), 400
 
     doctor_notes = doctor_notes.strip()
 
-    database.save_doctor_review(patient_id, doctor_notes)
+    saved = database.save_doctor_review(
+        patient_id,
+        summary_id,
+        doctor_notes
+    )
 
-    review = database.get_doctor_review(patient_id)
+    if not saved:
+        return jsonify({
+            "error": "AI summary not found for this patient"
+        }), 404
 
     return jsonify({
         "message": "Doctor review saved successfully",
         "patient_id": patient_id,
-        "doctor_notes": review["doctor_notes"],
-        "review_status": review["review_status"],
-        "reviewed_at": review["reviewed_at"]
+        "summary_id": summary_id,
+        "doctor_notes": doctor_notes,
+        "review_status": "Reviewed"
     }), 200
-
 
 # Retrieve Doctor Review API
 @app.route("/api/patients/<int:patient_id>/review", methods=["GET"])
@@ -289,9 +305,20 @@ def generate_patient_summary(patient_id):
     try:
         summary = ai_processor.generate_summary(history_text)
 
+        # Get the latest medical history ID
+        history_id = histories[0]["history_id"]
+
+        # Save AI summary in database
+        summary_id = database.save_ai_summary(
+            patient_id,
+            history_id,
+            summary
+        )
+
         return jsonify({
-            "message": "AI summary generated successfully",
+            "message": "AI summary generated and saved successfully",
             "patient_id": patient_id,
+            "summary_id": summary_id,
             "summary": summary,
             "review_status": "Pending doctor review"
         }), 200
@@ -302,7 +329,26 @@ def generate_patient_summary(patient_id):
         return jsonify({
             "error": "Unable to generate AI summary"
         }), 500
+    # Get AI summaries for a patient
+@app.route(
+    "/api/patients/<int:patient_id>/summaries",
+    methods=["GET"]
+)
+def get_patient_summaries(patient_id):
 
+    patient = database.get_patient(patient_id)
+
+    if not patient:
+        return jsonify({
+            "error": "Patient not found"
+        }), 404
+
+    summaries = database.get_ai_summaries(patient_id)
+
+    return jsonify({
+        "patient_id": patient_id,
+        "summaries": summaries
+    }), 200
 if __name__ == "__main__":
     app.run(debug=True)
 

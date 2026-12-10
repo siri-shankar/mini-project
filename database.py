@@ -14,91 +14,51 @@ DB_PATH = os.path.join(DB_FOLDER, "patients.db")
 # ======================================
 
 def get_connection():
-
     os.makedirs(DB_FOLDER, exist_ok=True)
 
     connection = sqlite3.connect(DB_PATH)
-
     connection.row_factory = sqlite3.Row
-
     connection.execute("PRAGMA foreign_keys = ON")
 
     return connection
 
 
 # ======================================
-# CREATE AND UPDATE TABLES
+# CHECK DATABASE TABLES
 # ======================================
 
 def create_table():
-
     connection = get_connection()
 
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS patients (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            age INTEGER NOT NULL,
-            gender TEXT,
-            phone TEXT
-        )
-    """)
+    required_tables = [
+        "Patients",
+        "Medical_History",
+        "Medical_Documents",
+        "AI_Summaries",
+        "Consent_Records",
+        "Triage_Alerts",
+        "Doctor_Reviews"
+    ]
 
-    # Add new columns to existing databases
-    existing_columns = [
-        column["name"]
-        for column in connection.execute(
-            "PRAGMA table_info(patients)"
+    existing_tables = [
+        row["name"] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
         ).fetchall()
     ]
 
-    new_columns = {
-        "dob": "TEXT",
-        "email": "TEXT",
-        "language": "TEXT",
-        "address": "TEXT",
-        "consent": "INTEGER NOT NULL DEFAULT 0"
-    }
+    missing_tables = [
+        table for table in required_tables
+        if table not in existing_tables
+    ]
 
-    for column_name, column_type in new_columns.items():
-
-        if column_name not in existing_columns:
-
-            connection.execute(
-                f"ALTER TABLE patients ADD COLUMN "
-                f"{column_name} {column_type}"
-            )
-
-    # Medical history table
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS histories (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            history_text TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (patient_id)
-            REFERENCES patients(id)
-        )
-    """)
-
-    # Doctor Reviews table
-    connection.execute("""
-    CREATE TABLE IF NOT EXISTS doctor_reviews (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL UNIQUE,
-        doctor_notes TEXT,
-        review_status TEXT NOT NULL DEFAULT 'Pending Review',
-        reviewed_at TIMESTAMP,
-        FOREIGN KEY (patient_id)
-        REFERENCES patients(id)
-        ON DELETE CASCADE
-    )
-    """)
-
-    connection.commit()
     connection.close()
 
-    print("Patient database created/updated successfully!")
+    if missing_tables:
+        raise RuntimeError(
+            f"Missing database tables: {missing_tables}"
+        )
+
+    print("Seven-table database connected successfully!")
 
 
 # ======================================
@@ -109,25 +69,17 @@ def add_patient(
     name, dob, age, gender, phone,
     email, language, address, consent
 ):
-
     connection = get_connection()
 
     cursor = connection.execute("""
-        INSERT INTO patients (
-            name, dob, age, gender, phone,
+        INSERT INTO Patients (
+            name, dob, age, gender, contact,
             email, language, address, consent
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
-        name,
-        dob,
-        age,
-        gender,
-        phone,
-        email,
-        language,
-        address,
-        int(consent)
+        name, dob, age, gender, phone,
+        email, language, address, int(consent)
     ))
 
     patient_id = cursor.lastrowid
@@ -143,12 +95,18 @@ def add_patient(
 # ======================================
 
 def get_patients():
-
     connection = get_connection()
 
     patients = connection.execute("""
-        SELECT * FROM patients
-        ORDER BY id DESC
+        SELECT
+            patient_id,
+            patient_id AS id,
+            name, dob, age, gender,
+            contact AS phone,
+            email, language, address, consent,
+            created_at
+        FROM Patients
+        ORDER BY patient_id DESC
     """).fetchall()
 
     connection.close()
@@ -161,12 +119,18 @@ def get_patients():
 # ======================================
 
 def get_patient(patient_id):
-
     connection = get_connection()
 
     patient = connection.execute("""
-        SELECT * FROM patients
-        WHERE id = ?
+        SELECT
+            patient_id,
+            patient_id AS id,
+            name, dob, age, gender,
+            contact AS phone,
+            email, language, address, consent,
+            created_at
+        FROM Patients
+        WHERE patient_id = ?
     """, (patient_id,)).fetchone()
 
     connection.close()
@@ -179,11 +143,12 @@ def get_patient(patient_id):
 # ======================================
 
 def add_history(patient_id, history_text):
-
     connection = get_connection()
 
     cursor = connection.execute("""
-        INSERT INTO histories (patient_id, history_text)
+        INSERT INTO Medical_History (
+            patient_id, history_text
+        )
         VALUES (?, ?)
     """, (patient_id, history_text))
 
@@ -200,65 +165,76 @@ def add_history(patient_id, history_text):
 # ======================================
 
 def get_history(patient_id):
-
     connection = get_connection()
 
     histories = connection.execute("""
-        SELECT * FROM histories
+        SELECT
+            history_id,
+            history_id AS id,
+            patient_id,
+            chief_complaint,
+            symptoms,
+            previous_illnesses,
+            medications,
+            allergies,
+            family_history,
+            personal_history,
+            history_text,
+            created_at
+        FROM Medical_History
         WHERE patient_id = ?
-        ORDER BY id DESC
+        ORDER BY history_id DESC
     """, (patient_id,)).fetchall()
 
     connection.close()
 
     return [dict(history) for history in histories]
 
+
 # ======================================
 # SAVE DOCTOR REVIEW
 # ======================================
 
-def save_doctor_review(patient_id, doctor_notes):
+def save_doctor_review(patient_id, summary_id, doctor_notes):
 
     connection = get_connection()
 
     try:
+        # Check whether the AI summary belongs to this patient
+        summary = connection.execute("""
+            SELECT summary_id
+            FROM AI_Summaries
+            WHERE summary_id = ? AND patient_id = ?
+        """, (summary_id, patient_id)).fetchone()
 
-        # Check whether a review already exists
-        existing = connection.execute("""
-            SELECT id FROM doctor_reviews
-            WHERE patient_id = ?
-        """, (patient_id,)).fetchone()
+        if not summary:
+            return False
 
-        if existing:
+        # Save a new review linked to this AI summary
+        connection.execute("""
+            INSERT INTO Doctor_Reviews (
+                patient_id,
+                summary_id,
+                review_status,
+                doctor_comments,
+                reviewed_at
+            )
+            VALUES (?, ?, 'Reviewed', ?, CURRENT_TIMESTAMP)
+        """, (patient_id, summary_id, doctor_notes))
 
-            # Update existing review
-            connection.execute("""
-                UPDATE doctor_reviews
-                SET doctor_notes = ?,
-                    review_status = 'Reviewed',
-                    reviewed_at = CURRENT_TIMESTAMP
-                WHERE patient_id = ?
-            """, (doctor_notes, patient_id))
-
-        else:
-
-            # Insert a new review
-            connection.execute("""
-                INSERT INTO doctor_reviews (
-                    patient_id,
-                    doctor_notes,
-                    review_status,
-                    reviewed_at
-                )
-                VALUES (?, ?, 'Reviewed', CURRENT_TIMESTAMP)
-            """, (patient_id, doctor_notes))
+        # Update the AI summary review status
+        connection.execute("""
+            UPDATE AI_Summaries
+            SET review_status = 'Reviewed'
+            WHERE summary_id = ?
+        """, (summary_id,))
 
         connection.commit()
+        return True
 
     finally:
         connection.close()
 
-    return True
 
 # ======================================
 # GET DOCTOR REVIEW
@@ -269,10 +245,62 @@ def get_doctor_review(patient_id):
     connection = get_connection()
 
     review = connection.execute("""
-        SELECT * FROM doctor_reviews
+        SELECT
+            review_id AS id,
+            patient_id,
+            summary_id,
+            review_status,
+            doctor_comments AS doctor_notes,
+            reviewed_at
+        FROM Doctor_Reviews
         WHERE patient_id = ?
+        ORDER BY review_id DESC
+        LIMIT 1
     """, (patient_id,)).fetchone()
 
     connection.close()
 
     return dict(review) if review else None
+def save_ai_summary(patient_id, history_id, summary_text):
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute("""
+            INSERT INTO AI_Summaries (
+                patient_id,
+                history_id,
+                summary_text,
+                generated_at,
+                review_status
+            )
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'Pending')
+        """, (patient_id, history_id, summary_text))
+
+        summary_id = cursor.lastrowid
+        connection.commit()
+
+        return summary_id
+
+    finally:
+        connection.close()
+def get_ai_summaries(patient_id):
+    connection = get_connection()
+
+    try:
+        summaries = connection.execute("""
+            SELECT
+                summary_id,
+                patient_id,
+                history_id,
+                summary_text,
+                generated_at,
+                review_status
+            FROM AI_Summaries
+            WHERE patient_id = ?
+            ORDER BY summary_id DESC
+        """, (patient_id,)).fetchall()
+
+        return [dict(summary) for summary in summaries]
+
+    finally:
+        connection.close()
