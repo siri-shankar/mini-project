@@ -292,7 +292,7 @@ def generate_summary(history_text):
         f"Previous Illnesses: {unique_join(previous) or 'Not reported'}"
     )
 
-    return summary
+    return summary + "\n\nNote: AI-generated summary. Requires doctor review."
 
 
 # ---------- TEST AI PROCESSOR ----------

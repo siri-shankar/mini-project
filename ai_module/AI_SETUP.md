@@ -54,7 +54,7 @@ Install dependencies:
 
 ```powershell
 python -m pip install --upgrade pip
-python -m pip install -r requirements_nlp.txt
+python -m pip install -r requirements_nlp_final.txt
 ```
 
 ## 5. Setup Surya OCR Environment
@@ -68,7 +68,7 @@ py -3.11 -m venv .venv-surya
 Install Surya dependencies:
 
 ```powershell
-.\.venv-surya\Scripts\python.exe -m pip install -r requirements_surya.txt
+.\.venv-surya\Scripts\python.exe -m pip install -r requirements_surya_final.txt
 ```
 
 Surya uses a separate environment to avoid
@@ -171,6 +171,26 @@ in the SQLite database.
 
 Run the backend with the project root available
 on the Python import path.
+### Additional AI Integration Functions
+
+```python
+from ai_module.audio_processor import process_audio
+from ai_module.ocr.multilingual_ocr import extract_text
+from ai_module.voice_module.translator import translate_to_english
+```
+
+- process_audio(): Converts recorded audio into text.
+- extract_text(): Extracts text from medical report images.
+- translate_to_english(): Translates Kannada and Hindi text into English.
+- generate_summary(): Generates a structured medical history summary.
+
+All AI-generated summaries require doctor review.
+
+English, Kannada and Hindi OCR and voice integration
+have been sample tested in the local Flask application.
+
+Final team integration and fresh installation
+verification are pending.
 
 ## 10. Important Notes
 
@@ -197,8 +217,13 @@ on the Python import path.
 - Medical summary generation: Sample tested
 - Patient correction: Sample tested
 - AI processor import: Tested
-- Flask integration: Pending
-- Complete application testing: Pending
+- Flask AI integration: Locally sample tested
+- English, Kannada and Hindi OCR API: Tested
+- Multilingual voice API: Tested
+- Translation API: Tested
+- Patient history and summary generation: Sample tested
+- Final team integration: Pending
+- Fresh installation verification: Pending
 
 ## 12. Setup Verification
 
