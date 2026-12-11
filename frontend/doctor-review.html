@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediKiosk | Doctor Review</title>
+    <link rel="stylesheet" href="doctor-review.css">
+</head>
+<body>
+
+<header class="header">
+    <div class="logo">Medi<span>Kiosk</span></div>
+    <a href="doctor-dashboard.html" class="back-btn">
+        ← Doctor Dashboard
+    </a>
+</header>
+
+<main class="container">
+
+    <section class="page-heading">
+        <h1>Doctor Review</h1>
+        <p>Review patient information and provide professional observations.</p>
+        <span id="pageStatus" class="page-status">
+            Loading patient information...
+        </span>
+    </section>
+
+    <p id="errorMessage" class="error-message" role="alert"></p>
+
+    <!-- PATIENT INFORMATION -->
+    <section class="card">
+        <div class="section-heading">
+            <h2>Patient Information</h2>
+            <span id="patientStatus" class="status pending">
+                Pending Review
+            </span>
+        </div>
+
+        <div class="details-grid">
+            <div>
+                <small>Patient Name</small>
+                <strong id="patientName">-</strong>
+            </div>
+
+            <div>
+                <small>Patient ID</small>
+                <strong id="patientId">-</strong>
+            </div>
+
+            <div>
+                <small>Age</small>
+                <strong id="patientAge">-</strong>
+            </div>
+
+            <div>
+                <small>Gender</small>
+                <strong id="patientGender">-</strong>
+            </div>
+
+            <div>
+                <small>Preferred Language</small>
+                <strong id="patientLanguage">-</strong>
+            </div>
+        </div>
+    </section>
+
+    <!-- MEDICAL HISTORY -->
+    <section class="card">
+        <h2>Medical History</h2>
+        <div id="historyContainer">
+            <p>Loading medical history...</p>
+        </div>
+    </section>
+    <!-- PREVIOUS DOCTOR REVIEW -->
+    <section class="card" id="previousReviewCard" hidden>
+    <h2>Previous Doctor Review</h2>
+
+    <div id="previousReviewContainer">
+        <p>Loading previous review...</p>
+    </div>
+    </section>
+
+    <!-- MEDICAL DOCUMENTS -->
+    <section class="card">
+        <h2>Uploaded Medical Documents</h2>
+
+        <div id="documentsContainer">
+            <p>Loading medical documents...</p>
+        </div>
+    </section>
+
+    <!-- AI SUMMARY -->
+    <section class="card">
+        <h2>AI-Generated Medical Summary</h2>
+
+        <div class="ai-box">
+            <span class="ai-label">AI Medical Summary</span>
+
+            <p id="aiSummary">
+                Loading AI summary...
+            </p>
+        </div>
+
+        <p id="summaryInfo" class="note"></p>
+    </section>
+
+    <!-- DOCTOR REVIEW -->
+    <section class="card">
+        <h2>Doctor's Review</h2>
+
+        <form id="doctorReviewForm">
+
+            <label for="doctorName">Doctor's Name *</label>
+            <input
+                type="text"
+                id="doctorName"
+                placeholder="Enter doctor's name"
+                required
+            >
+
+            <label for="observations">Doctor's Observations *</label>
+            <textarea
+                id="observations"
+                rows="5"
+                placeholder="Enter your observations..."
+                required
+            ></textarea>
+
+            <label for="decision">Review Decision *</label>
+
+            <select id="decision" required>
+                <option value="">Select decision</option>
+                <option value="Approved">Approved</option>
+                <option value="Correction Required">
+                    Correction Required
+                </option>
+                <option value="Further Information Required">
+                    Further Information Required
+                </option>
+            </select>
+
+            <button type="submit" id="submitReview" disabled>
+                Save Doctor Review
+            </button>
+
+        </form>
+
+        <!-- SUCCESS MESSAGE -->
+        <div id="successMessage" class="success-message hidden">
+            <h3>Doctor Review Saved Successfully!</h3>
+
+            <p id="savedDoctor"></p>
+            <p id="savedDecision"></p>
+            <p id="savedObservations"></p>
+
+            <span id="finalStatus" class="status reviewed"></span>
+        </div>
+
+    </section>
+
+    <p class="disclaimer">
+        Medical information must be independently verified by
+        the reviewing doctor. AI-generated summaries are not
+        a substitute for professional clinical judgment.
+    </p>
+
+</main>
+
+<script src="doctor-review.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,169 @@
+﻿
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard | MediKiosk</title>
+    <link rel="stylesheet" href="doctor-dashboard.css">
+</head>
+<body>
+
+<header class="navbar">
+    <a href="index.html" class="logo">Γ£Ü MediKiosk</a>
+
+    <div class="nav-right">
+        <span class="doctor-label">Doctor Portal</span>
+        <button id="logoutButton" class="logout-btn">Logout</button>
+    </div>
+</header>
+
+<main class="container">
+
+    <section class="welcome">
+        <div>
+            <p class="eyebrow">DOCTOR WORKSPACE</p>
+            <h1>Welcome, Doctor!</h1>
+            <p>Manage registered patients and review their medical summaries.</p>
+        </div>
+        <div class="doctor-avatar">D</div>
+    </section>
+
+    <div class="demo-banner">
+    <strong>Live Backend Integration:</strong>
+    Patient information, medical summaries and doctor reviews
+    are retrieved from the Flask backend.
+    </div>
+    <section class="stats-grid">
+
+        <div class="stat-card">
+            <div class="stat-icon">≡ƒæÑ</div>
+            <div>
+                <p>Total Patients</p>
+                <h2 id="totalPatients">0</h2>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">≡ƒôä</div>
+            <div>
+                <p>Summaries Available</p>
+                <h2 id="totalSummaries">0</h2>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">ΓÅ│</div>
+            <div>
+                <p>Pending Reviews</p>
+                <h2 id="pendingReviews">0</h2>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">Γ£ô</div>
+            <div>
+                <p>Reviewed</p>
+                <h2 id="reviewedPatients">0</h2>
+            </div>
+        </div>
+
+    </section>
+
+    <section class="patients-section">
+
+        <div class="section-heading">
+            <div>
+                <h2>Registered Patients</h2>
+                <p>Search and view patient information.</p>
+            </div>
+        </div>
+
+        <div class="filters">
+            <input
+                type="search"
+                id="searchInput"
+                placeholder="Search by patient name or ID..."
+            >
+
+            <select id="statusFilter">
+                <option value="all">All Patients</option>
+                <option value="Pending Review">Pending Review</option>
+                <option value="Reviewed">Reviewed</option>
+            </select>
+        </div>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Patient ID</th>
+                        <th>Patient Name</th>
+                        <th>Age</th>
+                        <th>Gender</th>
+                        <th>Review Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody id="patientTableBody"></tbody>
+            </table>
+        </div>
+
+        <p id="emptyMessage" class="empty-message" hidden>
+            No matching patients found.
+        </p>
+
+    </section>
+
+    <section class="details-section" id="patientDetails" hidden>
+
+        <div class="details-heading">
+            <div>
+                <p class="eyebrow">PATIENT INFORMATION</p>
+                <h2 id="detailName">Patient Name</h2>
+                <p id="detailId" class="detail-id"></p>
+            </div>
+
+            <button id="closeDetails" class="close-btn">Γ£ò</button>
+        </div>
+
+        <div class="details-grid">
+            <div>
+                <span>Age</span>
+                <strong id="detailAge"></strong>
+            </div>
+            <div>
+                <span>Gender</span>
+                <strong id="detailGender"></strong>
+            </div>
+            <div>
+                <span>Symptoms</span>
+                <strong id="detailSymptoms"></strong>
+            </div>
+            <div>
+                <span>Review Status</span>
+                <strong id="detailStatus"></strong>
+            </div>
+        </div>
+
+        <div class="summary-box">
+            <h3>AI Medical Summary</h3>
+            <p id="detailSummary"></p>
+            <p class="summary-note">
+                This is illustrative sample text, not a real AI-generated
+                medical assessment. Clinical review is required.
+            </p>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    ┬⌐ 2026 MediKiosk | Doctor Portal
+</footer>
+
+<script src="doctor-dashboard.js"></script>
+</body>
+</html>

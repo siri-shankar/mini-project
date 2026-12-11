@@ -1,11 +1,32 @@
 from datetime import date
 import re
-from flask import Flask, request, jsonify,send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, session
+from werkzeug.security import generate_password_hash, check_password_hash
+import os
+import uuid
+from werkzeug.utils import secure_filename
 from flask_cors import CORS
 import database
 import ai_processor
 
 app = Flask(__name__)
+# Doctor demo login configuration
+app.secret_key = os.environ.get(
+    "FLASK_SECRET_KEY",
+    "medikiosk-development-secret-change-before-deployment"
+)
+
+DOCTOR_EMAIL = "doctor@medikiosk.com"
+
+DOCTOR_PASSWORD_HASH = "pbkdf2:sha256:260000$HGbE543VHwnnrVIv$d40589cb5fc46105bde10e38bfb716310e4f91d452d8d753f1b76b51c7c3d3fb"
+
+# Medical document upload settings
+UPLOAD_FOLDER = os.path.join("uploads", "medical_documents")
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
+ALLOWED_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "doc", "docx"}
 # ======================================
 # FRONTEND PAGE ROUTES
 # ======================================
@@ -348,6 +369,283 @@ def get_patient_summaries(patient_id):
     return jsonify({
         "patient_id": patient_id,
         "summaries": summaries
+    }), 200
+# ======================================
+# MEDICAL DOCUMENT UPLOAD API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/documents",
+    methods=["POST"]
+)
+def upload_medical_document(patient_id):
+
+    # Check whether patient exists
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    # Check uploaded file
+    if "file" not in request.files:
+        return jsonify({"error": "No file uploaded"}), 400
+
+    file = request.files["file"]
+
+    if not file or not file.filename:
+        return jsonify({"error": "Please select a file"}), 400
+
+    # Validate file extension
+    safe_name = secure_filename(file.filename)
+
+    if "." not in safe_name:
+        return jsonify({"error": "Invalid file type"}), 400
+
+    extension = safe_name.rsplit(".", 1)[1].lower()
+
+    if extension not in ALLOWED_EXTENSIONS:
+        return jsonify({"error": "File type not allowed"}), 400
+
+    # Create unique filename
+    stored_name = f"{uuid.uuid4().hex}_{safe_name}"
+
+    file_path = os.path.join(UPLOAD_FOLDER, stored_name)
+
+    # Save file
+    file.save(file_path)
+
+    try:
+        # Save document details in database
+        document_type = request.form.get("document_type") or None
+        document_date = request.form.get("document_date") or None
+
+        document_id = database.add_medical_document(
+            patient_id,
+            safe_name,
+            document_type,
+            file_path,
+            None,
+            document_date
+        )
+
+        return jsonify({
+            "message": "Medical document uploaded successfully",
+            "document_id": document_id,
+            "patient_id": patient_id,
+            "file_name": safe_name
+        }), 201
+
+    except Exception:
+        # Remove uploaded file if database saving fails
+        if os.path.exists(file_path):
+            os.remove(file_path)
+
+        app.logger.exception("Medical document upload failed")
+
+        return jsonify({
+            "error": "Unable to save medical document"
+        }), 500
+
+
+# ======================================
+# GET PATIENT MEDICAL DOCUMENTS API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/documents",
+    methods=["GET"]
+)
+def get_patient_documents(patient_id):
+
+    # Check whether patient exists
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    documents = database.get_medical_documents(patient_id)
+
+    return jsonify({
+        "patient_id": patient_id,
+        "documents": documents
+    }), 200
+# ======================================
+# SAVE PATIENT CONSENT API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/consent",
+    methods=["POST"]
+)
+def save_patient_consent(patient_id):
+
+    # Check whether patient exists
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+
+    consent_type = data.get("consent_type")
+    consent_status = data.get("consent_status")
+
+    # Validate consent type
+    if not isinstance(consent_type, str) or not consent_type.strip():
+        return jsonify({"error": "Consent type is required"}), 400
+
+    # Validate consent status
+    if consent_status not in ["Granted", "Denied", "Withdrawn"]:
+        return jsonify({
+            "error": "Consent status must be Granted, Denied, or Withdrawn"
+        }), 400
+
+    # Save consent record
+    consent_id = database.add_consent_record(
+        patient_id,
+        consent_type.strip(),
+        consent_status
+    )
+
+    return jsonify({
+        "message": "Patient consent saved successfully",
+        "consent_id": consent_id,
+        "patient_id": patient_id,
+        "consent_type": consent_type.strip(),
+        "consent_status": consent_status
+    }), 201
+
+
+# ======================================
+# GET PATIENT CONSENT RECORDS API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/consent",
+    methods=["GET"]
+)
+def get_patient_consent(patient_id):
+
+    # Check whether patient exists
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    records = database.get_consent_records(patient_id)
+
+    return jsonify({
+        "patient_id": patient_id,
+        "consent_records": records
+    }), 200
+# ======================================
+# SAVE PATIENT TRIAGE ALERT API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/alerts",
+    methods=["POST"]
+)
+def save_patient_alert(patient_id):
+
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+
+    history_id = data.get("history_id")
+    alert_description = data.get("alert_description")
+    priority = data.get("priority")
+
+    if not isinstance(alert_description, str) or not alert_description.strip():
+        return jsonify({"error": "Alert description is required"}), 400
+
+    if priority not in ["Low", "Medium", "High", "Critical"]:
+        return jsonify({"error": "Invalid alert priority"}), 400
+
+    if history_id is not None:
+        try:
+            history_id = int(history_id)
+        except (ValueError, TypeError):
+            return jsonify({"error": "Invalid history ID"}), 400
+
+        histories = database.get_history(patient_id)
+
+        if not any(h["history_id"] == history_id for h in histories):
+            return jsonify({"error": "Medical history not found for this patient"}), 404
+
+    alert_id = database.add_triage_alert(
+        patient_id,
+        history_id,
+        alert_description.strip(),
+        priority
+    )
+
+    return jsonify({
+        "message": "Triage alert saved successfully",
+        "alert_id": alert_id,
+        "patient_id": patient_id,
+        "history_id": history_id,
+        "priority": priority
+    }), 201
+
+
+# ======================================
+# GET PATIENT TRIAGE ALERTS API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/alerts",
+    methods=["GET"]
+)
+def get_patient_alerts(patient_id):
+
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    alerts = database.get_triage_alerts(patient_id)
+
+    return jsonify({
+        "patient_id": patient_id,
+        "alerts": alerts
+    }), 200
+# ======================================
+# DOCTOR LOGIN API
+# ======================================
+
+@app.route("/api/doctor/login", methods=["POST"])
+def doctor_login():
+
+    data = request.get_json(silent=True) or {}
+
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+
+    if not email or not password:
+        return jsonify({
+            "error": "Email and password are required"
+        }), 400
+
+    if (
+        email != DOCTOR_EMAIL
+        or not check_password_hash(DOCTOR_PASSWORD_HASH, password)
+    ):
+        return jsonify({
+            "error": "Invalid email or password"
+        }), 401
+
+    session["doctor_email"] = email
+
+    return jsonify({
+        "message": "Doctor login successful",
+        "doctor": {
+            "name": "Demo Doctor",
+            "email": email
+        }
     }), 200
 if __name__ == "__main__":
     app.run(debug=True)

@@ -60,7 +60,6 @@ def create_table():
 
     print("Seven-table database connected successfully!")
 
-
 # ======================================
 # INSERT PATIENT DETAILS
 # ======================================
@@ -301,6 +300,189 @@ def get_ai_summaries(patient_id):
         """, (patient_id,)).fetchall()
 
         return [dict(summary) for summary in summaries]
+
+    finally:
+        connection.close()
+# ======================================
+# SAVE MEDICAL DOCUMENT DETAILS
+# ======================================
+
+def add_medical_document(
+    patient_id, file_name, document_type,
+    file_path, extracted_text=None, document_date=None
+):
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute("""
+            INSERT INTO Medical_Documents (
+                patient_id,
+                file_name,
+                document_type,
+                file_path,
+                extracted_text,
+                document_date,
+                uploaded_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        """, (
+            patient_id,
+            file_name,
+            document_type,
+            file_path,
+            extracted_text,
+            document_date
+        ))
+
+        document_id = cursor.lastrowid
+        connection.commit()
+
+        return document_id
+
+    finally:
+        connection.close()
+
+
+# ======================================
+# GET MEDICAL DOCUMENTS FOR A PATIENT
+# ======================================
+
+def get_medical_documents(patient_id):
+    connection = get_connection()
+
+    try:
+        documents = connection.execute("""
+            SELECT
+                document_id,
+                patient_id,
+                file_name,
+                document_type,
+                file_path,
+                extracted_text,
+                document_date,
+                uploaded_at
+            FROM Medical_Documents
+            WHERE patient_id = ?
+            ORDER BY document_id DESC
+        """, (patient_id,)).fetchall()
+
+        return [dict(document) for document in documents]
+
+    finally:
+        connection.close()
+# ======================================
+# SAVE PATIENT CONSENT RECORD
+# ======================================
+
+def add_consent_record(patient_id, consent_type, consent_status):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute("""
+            INSERT INTO Consent_Records (
+                patient_id,
+                consent_type,
+                consent_status
+            )
+            VALUES (?, ?, ?)
+        """, (
+            patient_id,
+            consent_type,
+            consent_status
+        ))
+
+        consent_id = cursor.lastrowid
+
+        connection.commit()
+
+        return consent_id
+
+    finally:
+        connection.close()
+
+
+# ======================================
+# GET PATIENT CONSENT RECORDS
+# ======================================
+
+def get_consent_records(patient_id):
+
+    connection = get_connection()
+
+    try:
+        records = connection.execute("""
+            SELECT
+                consent_id,
+                patient_id,
+                consent_type,
+                consent_status,
+                consent_timestamp
+            FROM Consent_Records
+            WHERE patient_id = ?
+            ORDER BY consent_id DESC
+        """, (patient_id,)).fetchall()
+
+        return [dict(record) for record in records]
+
+    finally:
+        connection.close()
+# ======================================
+# SAVE PATIENT TRIAGE ALERT
+# ======================================
+
+def add_triage_alert(patient_id, history_id, alert_description, priority):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute("""
+            INSERT INTO Triage_Alerts (
+                patient_id,
+                history_id,
+                alert_description,
+                priority
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            patient_id,
+            history_id,
+            alert_description,
+            priority
+        ))
+
+        alert_id = cursor.lastrowid
+        connection.commit()
+
+        return alert_id
+
+    finally:
+        connection.close()
+
+
+# ======================================
+# GET PATIENT TRIAGE ALERTS
+# ======================================
+
+def get_triage_alerts(patient_id):
+
+    connection = get_connection()
+
+    try:
+        alerts = connection.execute("""
+            SELECT
+                alert_id,
+                patient_id,
+                history_id,
+                alert_description,
+                priority,
+                created_at
+            FROM Triage_Alerts
+            WHERE patient_id = ?
+            ORDER BY alert_id DESC
+        """, (patient_id,)).fetchall()
+
+        return [dict(alert) for alert in alerts]
 
     finally:
         connection.close()
