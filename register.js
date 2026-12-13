@@ -1,10 +1,8 @@
 
 // ======================================
 // MEDIKIOSK PATIENT REGISTRATION
+// BACKEND API INTEGRATION
 // ======================================
-
-
-// Get HTML elements
 
 const registrationForm = document.getElementById("registrationForm");
 
@@ -16,7 +14,11 @@ const consent = document.getElementById("consent");
 
 const successMessage = document.getElementById("successMessage");
 const successText = document.getElementById("successText");
+const registrationError = document.getElementById("registrationError");
 
+const submitButton = registrationForm.querySelector(
+    'button[type="submit"]'
+);
 
 // ======================================
 // 1. PREVENT FUTURE DATE OF BIRTH
@@ -32,7 +34,6 @@ const localToday = [
 
 dob.max = localToday;
 
-
 // ======================================
 // 2. AUTOMATIC AGE CALCULATION
 // ======================================
@@ -43,7 +44,7 @@ dob.addEventListener("change", function () {
 
     const birthDate = new Date(dob.value + "T00:00:00");
 
-    if (!dob.value || birthDate > new Date(localToday + "T00:00:00")) {
+    if (!dob.value || dob.value > localToday) {
         document.getElementById("dobError").textContent =
             "Please select a valid date of birth.";
         return;
@@ -59,10 +60,8 @@ dob.addEventListener("change", function () {
 
     if (
         monthDifference < 0 ||
-        (
-            monthDifference === 0 &&
-            currentDate.getDate() < birthDate.getDate()
-        )
+        (monthDifference === 0 &&
+            currentDate.getDate() < birthDate.getDate())
     ) {
         calculatedAge--;
     }
@@ -70,9 +69,7 @@ dob.addEventListener("change", function () {
     age.value = calculatedAge + " years";
 
     document.getElementById("dobError").textContent = "";
-
 });
-
 
 // ======================================
 // 3. MOBILE NUMBER INPUT
@@ -80,23 +77,18 @@ dob.addEventListener("change", function () {
 
 mobile.addEventListener("input", function () {
 
-    // Allow only digits
     mobile.value = mobile.value.replace(/\D/g, "").slice(0, 10);
 
     document.getElementById("mobileError").textContent = "";
-
 });
-
 
 // ======================================
 // 4. REGISTRATION FORM SUBMISSION
 // ======================================
 
-registrationForm.addEventListener("submit", function (event) {
+registrationForm.addEventListener("submit", async function (event) {
 
-    // Prevent page refresh
     event.preventDefault();
-
 
     // Clear previous errors
 
@@ -105,9 +97,9 @@ registrationForm.addEventListener("submit", function (event) {
     document.getElementById("mobileError").textContent = "";
     document.getElementById("consentError").textContent = "";
 
+    registrationError.textContent = "";
 
     let isValid = true;
-
 
     // Validate name
 
@@ -117,96 +109,135 @@ registrationForm.addEventListener("submit", function (event) {
         fullName.value.trim().length < 2 ||
         !namePattern.test(fullName.value.trim())
     ) {
-
         document.getElementById("nameError").textContent =
             "Please enter a valid full name.";
 
         isValid = false;
-
     }
-
 
     // Validate date of birth
 
-    if (!dob.value || dob.value > localToday) {
-
+    if (!dob.value || dob.value >= localToday) {
         document.getElementById("dobError").textContent =
             "Please select a valid date of birth.";
 
         isValid = false;
-
     }
-
 
     // Validate mobile number
 
     const mobilePattern = /^[6-9][0-9]{9}$/;
 
     if (!mobilePattern.test(mobile.value)) {
-
         document.getElementById("mobileError").textContent =
             "Enter a valid 10-digit Indian mobile number.";
 
         isValid = false;
-
     }
 
-
-    // Validate other required fields
+    // Validate required fields
 
     if (!registrationForm.checkValidity()) {
-
         registrationForm.reportValidity();
-
         isValid = false;
-
     }
 
-
-    // Validate patient consent
+    // Validate consent
 
     if (!consent.checked) {
-
         document.getElementById("consentError").textContent =
             "Please provide your consent before continuing.";
 
         isValid = false;
-
     }
-
-
-    // Stop if any validation fails
 
     if (!isValid) {
         return;
     }
 
+    // ======================================
+    // 5. PREPARE BACKEND DATA
+    // ======================================
+
+    const patientData = {
+        name: fullName.value.trim(),
+        dob: dob.value,
+        gender: document.getElementById("gender").value,
+        phone: mobile.value.trim(),
+        email: document.getElementById("email").value.trim(),
+        language: document.getElementById("language").value,
+        address: document.getElementById("address").value.trim(),
+        consent: consent.checked
+    };
 
     // ======================================
-    // 5. SHOW SUCCESS MESSAGE
+    // 6. SEND DATA TO FLASK BACKEND
     // ======================================
 
-    const patientName = fullName.value.trim();
+    submitButton.disabled = true;
+    submitButton.textContent = "Registering...";
 
-    registrationForm.hidden = true;
+    try {
 
-    successMessage.hidden = false;
+        const response = await apiPost(
+            "/api/patients",
+            patientData
+        );
 
-    successText.textContent =
-        "Thank you, " + patientName +
-        "! Your registration details have been validated successfully.";
+        // Save patient ID for subsequent pages
+        sessionStorage.setItem(
+            "patient_id",
+            response.patient_id
+        );
 
-    console.log("MediKiosk registration form validated.");
+        sessionStorage.setItem(
+            "patient_name",
+            response.name
+        );
+
+        // Hide form and display success
+        registrationForm.hidden = true;
+        successMessage.hidden = false;
+
+        successText.textContent =
+            "Thank you, " + response.name +
+            "! Your patient profile has been successfully saved.";
+
+        // Remove the old demo-only message
+        const demoNote = successMessage.querySelector(".demo-note");
+
+        if (demoNote) {
+            demoNote.textContent =
+                "Your registration has been saved successfully.";
+        }
+
+        console.log("Patient registered:", response);
+
+    } catch (error) {
+
+        console.error("Registration error:", error);
+
+        registrationError.textContent = error.message;
+
+    } finally {
+
+        submitButton.disabled = false;
+        submitButton.innerHTML =
+            'Create Patient Profile <span>→</span>';
+
+    }
 
 });
 
-
 // ======================================
-// 6. BACK TO HOMEPAGE
+// 7. GO TO PATIENT DASHBOARD
 // ======================================
 
-document.getElementById("backButton").addEventListener("click", function () {
+document.getElementById("backButton").addEventListener(
+    "click",
+    function () {
 
-    window.location.href = "dashboard.html";
+        window.location.href = "dashboard.html";
 
-});
+    }
+);
