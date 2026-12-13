@@ -1,9 +1,27 @@
 
+// ======================================
+// MEDIKIOSK - PATIENT DASHBOARD
+// ======================================
+
 const logoutBtn = document.getElementById("logoutBtn");
 const serviceButtons = document.querySelectorAll(".service-btn");
 const messageBox = document.getElementById("messageBox");
 
-// Show a message when a service is selected
+// ======================================
+// CHECK PATIENT SESSION
+// ======================================
+
+const patientId = sessionStorage.getItem("patient_id");
+
+if (!patientId) {
+    alert("Please register or log in before accessing the dashboard.");
+    window.location.href = "index.html";
+}
+
+// ======================================
+// SHOW MESSAGE
+// ======================================
+
 function showMessage(message) {
     messageBox.textContent = message;
     messageBox.classList.add("show");
@@ -13,18 +31,21 @@ function showMessage(message) {
     }, 3000);
 }
 
-// Handle service buttons
-// Handle service buttons
+// ======================================
+// SERVICE BUTTON NAVIGATION
+// ======================================
 
 serviceButtons.forEach(button => {
     button.addEventListener("click", function () {
+
         const serviceName = this.dataset.service;
 
         if (serviceName === "Medical History") {
             window.location.href = "history.html";
         }
-        else if (serviceName === "Upload Documents" ||
-                 serviceName === "Upload Medical Documents"
+        else if (
+            serviceName === "Upload Documents" ||
+            serviceName === "Upload Medical Documents"
         ) {
             window.location.href = "documents.html";
         }
@@ -49,16 +70,22 @@ serviceButtons.forEach(button => {
     });
 });
 
+// ======================================
+// PATIENT LOGOUT
+// ======================================
 
-// Logout button
 logoutBtn.addEventListener("click", function () {
 
     const confirmLogout = confirm(
-        "Are you sure you want to return to the homepage?"
+        "Are you sure you want to log out?"
     );
 
     if (confirmLogout) {
+
+        sessionStorage.removeItem("patient_id");
+        sessionStorage.removeItem("patient_name");
+        sessionStorage.removeItem("history_id");
+
         window.location.href = "index.html";
     }
-
 });

@@ -21,6 +21,14 @@ const progressPercent = document.getElementById("progressPercent");
 const reviewButton = document.getElementById("reviewButton");
 const editButton = document.getElementById("editButton");
 const submitButton = document.getElementById("submitButton");
+// Error message for backend submission
+const submissionError = document.createElement("p");
+
+submissionError.id = "submissionError";
+submissionError.className = "form-error";
+submissionError.setAttribute("role", "alert");
+
+reviewContent.insertAdjacentElement("afterend", submissionError);
 
 
 // ==========================================
@@ -364,6 +372,35 @@ function createReview() {
 
 }
 
+// ==========================================
+// PREPARE MEDICAL HISTORY FOR BACKEND
+// ==========================================
+
+function prepareHistoryData() {
+
+    let historyText = "";
+
+    reviewFields.forEach(section => {
+
+        historyText += `\n${section.title}\n`;
+
+        section.fields.forEach(([label, name]) => {
+
+            historyText += `${label}: ${getFieldValue(name)}\n`;
+
+        });
+
+    });
+
+    const consent = document.getElementById("historyConsent");
+
+    historyText += `\nConsent: ${consent && consent.checked ? "Yes" : "No"}`;
+
+    historyText += `\nPreferred Language: ${languageSelect.value}`;
+
+    return historyText;
+
+}
 
 // ==========================================
 // 7. REVIEW BUTTON
@@ -419,7 +456,11 @@ editButton.addEventListener("click", function () {
 // 9. FINAL SUBMISSION
 // ==========================================
 
-submitButton.addEventListener("click", function () {
+// ==========================================
+// 9. FINAL SUBMISSION - BACKEND INTEGRATION
+// ==========================================
+
+submitButton.addEventListener("click", async function () {
 
     const confirmSubmission = confirm(
         "Are you sure you want to submit your medical history?"
@@ -429,14 +470,72 @@ submitButton.addEventListener("click", function () {
         return;
     }
 
-    reviewSection.hidden = true;
+    submissionError.textContent = "";
 
-    successSection.hidden = false;
+    // Get registered patient ID
+    const patientId = sessionStorage.getItem("patient_id");
 
-    successSection.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-    });
+    if (!patientId) {
+
+        submissionError.textContent =
+            "Patient ID not found. Please register the patient first.";
+
+        return;
+
+    }
+
+    // Prepare medical history
+    const historyText = prepareHistoryData();
+
+    // Prevent multiple submissions
+    submitButton.disabled = true;
+
+    const originalText = submitButton.textContent;
+
+    submitButton.textContent = "Submitting...";
+
+    try {
+
+        // Send medical history to Flask backend
+        const response = await apiPost(
+            `/api/patients/${encodeURIComponent(patientId)}/history`,
+            {
+                history_text: historyText
+            }
+        );
+
+        // Store history ID if backend returns it
+        if (response.history_id) {
+
+            sessionStorage.setItem(
+                "history_id",
+                response.history_id
+            );
+
+        }
+
+        // Show success only after backend confirms
+        reviewSection.hidden = true;
+
+        successSection.hidden = false;
+
+        successSection.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+
+    } catch (error) {
+
+        submissionError.textContent =
+            error.message || "Unable to submit medical history. Please try again.";
+
+    } finally {
+
+        submitButton.disabled = false;
+
+        submitButton.textContent = originalText;
+
+    }
 
 });
 

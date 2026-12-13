@@ -11,11 +11,14 @@ const fileList = document.getElementById("fileList");
 
 const successMessage = document.getElementById("successMessage");
 const successText = document.getElementById("successText");
+const uploadError = document.getElementById("uploadError");
+
+const submitButton = documentForm.querySelector('button[type="submit"]');
 
 let selectedFiles = [];
 
 const MAX_FILES = 5;
-const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_SIZE = 10 * 1024 * 1024;
 
 const allowedExtensions = ["pdf", "jpg", "jpeg", "png"];
 
@@ -165,10 +168,48 @@ dropArea.addEventListener("drop", function (event) {
     addFiles(Array.from(event.dataTransfer.files));
 });
 
+// Upload files to backend
+async function uploadDocuments() {
+
+    const patientId = sessionStorage.getItem("patient_id");
+
+    if (!patientId) {
+        throw new Error("Patient ID not found. Please register the patient first.");
+    }
+
+    const uploadedFiles = [];
+
+    for (const file of selectedFiles) {
+
+        const formData = new FormData();
+
+        formData.append("file", file);
+        formData.append("document_type", documentType.value);
+
+        if (documentDate.value) {
+            formData.append("document_date", documentDate.value);
+        }
+
+        const response = await apiUpload(
+            `/api/patients/${encodeURIComponent(patientId)}/documents`,
+            formData
+        );
+
+        uploadedFiles.push({
+            fileName: file.name,
+            response: response
+        });
+    }
+
+    return uploadedFiles;
+}
+
 // Submit form
-documentForm.addEventListener("submit", function (event) {
+documentForm.addEventListener("submit", async function (event) {
 
     event.preventDefault();
+
+    uploadError.textContent = "";
 
     if (!documentForm.checkValidity()) {
         documentForm.reportValidity();
@@ -181,6 +222,7 @@ documentForm.addEventListener("submit", function (event) {
     }
 
     if (documentDate.value) {
+
         const chosenDate = new Date(documentDate.value + "T00:00:00");
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -197,20 +239,37 @@ documentForm.addEventListener("submit", function (event) {
         return;
     }
 
-    // Frontend demonstration only.
-    // Files are not sent to a backend or database.
+    submitButton.disabled = true;
+    submitButton.textContent = "Uploading...";
 
-    successText.textContent =
-        selectedFiles.length +
-        " document(s) passed the frontend checks.";
+    try {
 
-    documentForm.hidden = true;
-    successMessage.hidden = false;
+        const uploadedFiles = await uploadDocuments();
 
-    window.scrollTo({
-        top: 0,
-        behavior: "smooth"
-    });
+        successText.textContent =
+            uploadedFiles.length +
+            " document(s) uploaded successfully.";
+
+        documentForm.hidden = true;
+        successMessage.hidden = false;
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+
+    } catch (error) {
+
+        uploadError.textContent =
+            error.message || "Upload failed. Please try again.";
+
+    } finally {
+
+        submitButton.disabled = false;
+        submitButton.textContent = "Upload Documents →";
+
+    }
+
 });
 
 // Initial display

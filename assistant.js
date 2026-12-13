@@ -283,25 +283,72 @@ editButton.addEventListener("click", function () {
     askQuestion();
 });
 
-// Confirm answers
-confirmButton.addEventListener("click", function () {
 
-    reviewSection.hidden = true;
-    successSection.hidden = false;
+// Confirm answers and save to backend
+confirmButton.addEventListener("click", async function () {
 
-    conversationFinished = true;
+    const patientId = sessionStorage.getItem("patient_id");
+    const assistantError = document.getElementById("assistantError");
 
-    progressBar.style.width = "100%";
-    progressPercent.textContent = "100%";
+    assistantError.textContent = "";
 
-    chatMessages.hidden = true;
-    document.querySelector(".language-area").hidden = true;
-    document.querySelector(".progress-area").hidden = true;
+    if (!patientId) {
+        assistantError.textContent =
+            "Patient ID not found. Please register the patient first.";
+        return;
+    }
 
-    successSection.scrollIntoView({
-        behavior: "smooth"
-    });
+    // Prepare all six answers as medical history text
+    const language = languageSelect.value;
+
+    const historyText = answers.map((answer, index) => {
+        return `${labels[language][index]}: ${answer}`;
+    }).join("\n");
+
+    confirmButton.disabled = true;
+
+    const originalText = confirmButton.textContent;
+    confirmButton.textContent = "Saving...";
+
+    try {
+
+        const response = await apiPost(
+            `/api/patients/${encodeURIComponent(patientId)}/history`,
+            { history_text: historyText }
+        );
+
+        if (response.history_id) {
+            sessionStorage.setItem("history_id", response.history_id);
+        }
+
+        reviewSection.hidden = true;
+        successSection.hidden = false;
+
+        conversationFinished = true;
+
+        progressBar.style.width = "100%";
+        progressPercent.textContent = "100%";
+
+        chatMessages.hidden = true;
+        document.querySelector(".language-area").hidden = true;
+        document.querySelector(".progress-area").hidden = true;
+
+        successSection.scrollIntoView({
+            behavior: "smooth"
+        });
+
+    } catch (error) {
+
+        assistantError.textContent =
+            error.message || "Unable to save your answers. Please try again.";
+
+    } finally {
+
+        confirmButton.disabled = false;
+        confirmButton.textContent = originalText;
+    }
 });
+
 
 // Send button
 sendButton.addEventListener("click", sendAnswer);

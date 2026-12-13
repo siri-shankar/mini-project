@@ -117,7 +117,7 @@ registrationForm.addEventListener("submit", async function (event) {
 
     // Validate date of birth
 
-    if (!dob.value || dob.value >= localToday) {
+    if (!dob.value || dob.value > localToday) {
         document.getElementById("dobError").textContent =
             "Please select a valid date of birth.";
 
@@ -183,6 +183,9 @@ registrationForm.addEventListener("submit", async function (event) {
             "/api/patients",
             patientData
         );
+        if (!response || !response.patient_id) {
+            throw new Error("Registration response is incomplete. Please try again.");
+        }
 
         // Save patient ID for subsequent pages
         sessionStorage.setItem(
@@ -192,7 +195,7 @@ registrationForm.addEventListener("submit", async function (event) {
 
         sessionStorage.setItem(
             "patient_name",
-            response.name
+            response.name || patientData.name
         );
 
         // Hide form and display success
@@ -237,7 +240,13 @@ document.getElementById("backButton").addEventListener(
     "click",
     function () {
 
-        window.location.href = "dashboard.html";
+        const patientId = sessionStorage.getItem("patient_id");
 
+        if (!patientId) {
+            alert("Please complete registration before accessing the dashboard.");
+            return;
+        }
+
+        window.location.href = "dashboard.html";
     }
 );

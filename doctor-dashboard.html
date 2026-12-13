@@ -23,17 +23,13 @@
     <section class="welcome">
         <div>
             <p class="eyebrow">DOCTOR WORKSPACE</p>
-            <h1>Welcome, Doctor!</h1>
+            <h1 id="doctorWelcome">Welcome, Doctor!</h1>
             <p>Manage registered patients and review their medical summaries.</p>
         </div>
         <div class="doctor-avatar">D</div>
     </section>
 
-    <div class="demo-banner">
-        <strong>Demonstration Mode:</strong>
-        The patients and statistics displayed here are sample data.
-        They are not connected to the real patient database yet.
-    </div>
+
 
     <section class="stats-grid">
 
@@ -152,8 +148,8 @@
             <h3>AI Medical Summary</h3>
             <p id="detailSummary"></p>
             <p class="summary-note">
-                This is illustrative sample text, not a real AI-generated
-                medical assessment. Clinical review is required.
+                AI-generated summaries are intended to assist doctors.
+                All medical information must be verified by a qualified doctor.
             </p>
         </div>
 
@@ -165,6 +161,7 @@
     © 2026 MediKiosk | Doctor Portal
 </footer>
 
+<script src="api.js"></script>
 <script src="doctor-dashboard.js"></script>
 </body>
 </html>
