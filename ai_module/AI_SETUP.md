@@ -235,3 +235,29 @@ been verified.
 
 Review model licenses and privacy requirements
 before any real-world clinical deployment.
+## 13. Final AI Testing and Verification
+
+All planned AI sample tests were successfully completed
+on Windows using Python 3.11.9.
+
+- Fresh NLP environment installation: Passed
+- Fresh Surya environment installation: Passed
+- Dependency and import checks: Passed
+- English OCR: Passed
+- Kannada OCR: Passed
+- Hindi OCR: Passed
+- English voice recognition: Passed
+- Kannada voice recognition: Passed
+- Hindi voice recognition: Passed
+- Multilingual translation: Passed
+- Medical information extraction: Passed
+- Medical summary generation: Passed
+
+Fresh virtual environments were tested on the
+development laptop.
+
+Installation on another computer and final team
+integration are pending.
+
+AI-generated medical information requires human
+verification and doctor review.

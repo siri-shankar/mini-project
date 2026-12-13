@@ -227,3 +227,6 @@ results/
 hindi_output.txt
 kannada_output.txt
 voice_output.txt
+
+.venv-nlp-test/
+.venv-surya-test/
