@@ -8,7 +8,8 @@ def extract_medical_info(text):
         "age": None,
         "symptoms": None,
         "duration": None,
-        "medicine": None
+        "medicine": None,
+        "allergies": None
     }
 
     # Patient name
@@ -49,9 +50,18 @@ def extract_medical_info(text):
             info["duration"] = " ".join(match.groups()).strip()
             break
 
+    # Allergies
+    allergy_match = re.search(
+        r"\ballergies?\s*[:;]\s*(.+?)(?=\s+(?:symptoms?|duration|medicine|medication|age)\s*[:;]|$)",
+        text, re.I
+    )
+
+    if allergy_match:
+        info["allergies"] = allergy_match.group(1).strip()
+
     # Symptoms: report format
     match = re.search(
-        r"\bsymptoms?\s*[:;]\s*(.+?)(?=\s+(?:duration|medicine|medication)\s*[:;]|$)",
+        r"\bsymptoms?\s*[:;]\s*(.+?)(?=\s+(?:allergies?|duration|medicine|medication|age)\s*[:;]|$)",
         text, re.I
     )
 
