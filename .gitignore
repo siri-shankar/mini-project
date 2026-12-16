@@ -237,3 +237,8 @@ venv/
 # Ignore uploaded patient documents
 uploads/
 .venv-ai/
+# AI generated output files
+results/
+
+# Temporary AI branch notes
+ai_branch_changes.txt

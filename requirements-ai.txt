@@ -1,0 +1,23 @@
+﻿-r requirements.txt
+
+# OCR
+easyocr==1.7.2
+surya-ocr==0.17.1
+opencv-python-headless==4.11.0.86
+scikit-image==0.26.0
+pypdfium2==4.30.0
+
+# Multilingual translation and NLP
+transformers==4.57.3
+sentencepiece==0.2.3
+tokenizers==0.22.2
+huggingface_hub==0.36.2
+safetensors==0.8.0
+
+# CPU-based AI processing
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+
+# Supporting packages
+numpy==2.4.6
+scipy==1.17.1
