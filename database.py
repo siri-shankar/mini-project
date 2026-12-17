@@ -1,415 +1,510 @@
-
 import sqlite3
+import os
 
-# Connect to the database
-def connect_db():
-    connection = sqlite3.connect("database/patients.db")
+# ======================================
+# DATABASE CONFIGURATION
+# ======================================
+
+DB_FOLDER = "database"
+DB_PATH = os.path.join(DB_FOLDER, "patients.db")
+
+
+# ======================================
+# DATABASE CONNECTION
+# ======================================
+
+def get_connection():
+    os.makedirs(DB_FOLDER, exist_ok=True)
+
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
+
     return connection
 
 
-# Create database tables
-def create_tables():
-    connection = connect_db()
-    cursor = connection.cursor()
+# ======================================
+# CHECK DATABASE TABLES
+# ======================================
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Patients (
-            patient_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            age INTEGER,
-            gender TEXT,
-            contact TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+def create_table():
+    connection = get_connection()
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Medical_History (
-            history_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            chief_complaint TEXT,
-            symptoms TEXT,
-            previous_illnesses TEXT,
-            medications TEXT,
-            allergies TEXT,
-            family_history TEXT,
-            personal_history TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (patient_id) REFERENCES Patients(patient_id)
-        )
-    """)
+    required_tables = [
+        "Patients",
+        "Medical_History",
+        "Medical_Documents",
+        "AI_Summaries",
+        "Consent_Records",
+        "Triage_Alerts",
+        "Doctor_Reviews"
+    ]
 
-    # Medical Documents table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Medical_Documents (
-            document_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            file_name TEXT NOT NULL,
-            document_type TEXT,
-            file_path TEXT,
-            extracted_text TEXT,
-            document_date DATE,
-            uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (patient_id) REFERENCES Patients(patient_id)
-        )
-    """)
-    # AI Summaries table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS AI_Summaries (
-            summary_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            history_id INTEGER,
-            summary_text TEXT NOT NULL,
-            generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            review_status TEXT DEFAULT 'Pending',
-            FOREIGN KEY (patient_id) REFERENCES Patients(patient_id),
-            FOREIGN KEY (history_id) REFERENCES Medical_History(history_id)
-        )
-    """)
-        # Consent Records table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Consent_Records (
-            consent_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            consent_type TEXT,
-            consent_status TEXT NOT NULL,
-            consent_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (patient_id) REFERENCES Patients(patient_id)
-        )
-    """)
+    existing_tables = [
+        row["name"] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    ]
 
-    # Triage Alerts table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Triage_Alerts (
-            alert_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
-            history_id INTEGER,
-            alert_description TEXT,
-            priority TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (patient_id) REFERENCES Patients(patient_id),
-            FOREIGN KEY (history_id) REFERENCES Medical_History(history_id)
-        )
-    """)
+    missing_tables = [
+        table for table in required_tables
+        if table not in existing_tables
+    ]
 
-    # Doctor Reviews table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Doctor_Reviews (
-            review_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            summary_id INTEGER NOT NULL,
-            review_status TEXT DEFAULT 'Pending',
-            doctor_comments TEXT,
-            reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (summary_id) REFERENCES AI_Summaries(summary_id)
-        )
-    """)
-        # Doctors table - for doctor login
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS Doctors (
-            doctor_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            doctor_name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    
-    connection.commit()
     connection.close()
-    print("Database tables created successfully!")
 
+    if missing_tables:
+        raise RuntimeError(
+            f"Missing database tables: {missing_tables}"
+        )
 
-# Add a new patient
-def add_patient(name, age, gender, contact):
-    connection = connect_db()
-    cursor = connection.cursor()
+    print("Seven-table database connected successfully!")
 
-    cursor.execute("""
-        INSERT INTO Patients (name, age, gender, contact)
-        VALUES (?, ?, ?, ?)
-    """, (name, age, gender, contact))
+# ======================================
+# INSERT PATIENT DETAILS
+# ======================================
 
-    connection.commit()
+def add_patient(
+    name, dob, age, gender, phone,
+    email, language, address, consent
+):
+    connection = get_connection()
+
+    cursor = connection.execute("""
+        INSERT INTO Patients (
+            name, dob, age, gender, contact,
+            email, language, address, consent
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        name, dob, age, gender, phone,
+        email, language, address, int(consent)
+    ))
+
     patient_id = cursor.lastrowid
+
+    connection.commit()
     connection.close()
 
-    print("Patient added successfully! Patient ID:", patient_id)
     return patient_id
 
 
-# Display all patients
-def view_patients():
-    connection = connect_db()
-    cursor = connection.cursor()
+# ======================================
+# GET ALL PATIENTS
+# ======================================
 
-    cursor.execute("SELECT * FROM Patients")
-    patients = cursor.fetchall()
+def get_patients():
+    connection = get_connection()
 
-    for patient in patients:
-        print(patient)
+    patients = connection.execute("""
+        SELECT
+            patient_id,
+            patient_id AS id,
+            name, dob, age, gender,
+            contact AS phone,
+            email, language, address, consent,
+            created_at
+        FROM Patients
+        ORDER BY patient_id DESC
+    """).fetchall()
 
     connection.close()
 
+    return [dict(patient) for patient in patients]
 
-# Add medical history
-def add_medical_history(patient_id, complaint, symptoms,
-                        illnesses, medications, allergies,
-                        family_history, personal_history):
 
-    connection = connect_db()
-    cursor = connection.cursor()
+# ======================================
+# GET SINGLE PATIENT
+# ======================================
 
-    cursor.execute("""
+def get_patient(patient_id):
+    connection = get_connection()
+
+    patient = connection.execute("""
+        SELECT
+            patient_id,
+            patient_id AS id,
+            name, dob, age, gender,
+            contact AS phone,
+            email, language, address, consent,
+            created_at
+        FROM Patients
+        WHERE patient_id = ?
+    """, (patient_id,)).fetchone()
+
+    connection.close()
+
+    return dict(patient) if patient else None
+
+
+# ======================================
+# SAVE MEDICAL HISTORY
+# ======================================
+
+def add_history(patient_id, history_text):
+    connection = get_connection()
+
+    cursor = connection.execute("""
         INSERT INTO Medical_History (
-            patient_id, chief_complaint, symptoms,
-            previous_illnesses, medications, allergies,
-            family_history, personal_history
+            patient_id, history_text
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (patient_id, complaint, symptoms, illnesses,
-          medications, allergies, family_history, personal_history))
+        VALUES (?, ?)
+    """, (patient_id, history_text))
+
+    history_id = cursor.lastrowid
 
     connection.commit()
     connection.close()
 
-    print("Medical history added successfully!")
+    return history_id
 
-# View medical history of a patient
-def view_medical_history(patient_id):
-    connection = connect_db()
-    cursor = connection.cursor()
 
-    cursor.execute("""
-        SELECT * FROM Medical_History
+# ======================================
+# RETRIEVE MEDICAL HISTORY
+# ======================================
+
+def get_history(patient_id):
+    connection = get_connection()
+
+    histories = connection.execute("""
+        SELECT
+            history_id,
+            history_id AS id,
+            patient_id,
+            chief_complaint,
+            symptoms,
+            previous_illnesses,
+            medications,
+            allergies,
+            family_history,
+            personal_history,
+            history_text,
+            created_at
+        FROM Medical_History
         WHERE patient_id = ?
-    """, (patient_id,))
-
-    histories = cursor.fetchall()
-
-    for history in histories:
-        print(history)
+        ORDER BY history_id DESC
+    """, (patient_id,)).fetchall()
 
     connection.close()
 
-# Update patient information
-def update_patient(patient_id, name, age, gender, contact):
-    connection = connect_db()
-    cursor = connection.cursor()
+    return [dict(history) for history in histories]
 
-    cursor.execute("""
-        UPDATE Patients
-        SET name = ?, age = ?, gender = ?, contact = ?
+
+# ======================================
+# SAVE DOCTOR REVIEW
+# ======================================
+
+
+def save_doctor_review(patient_id, summary_id, doctor_notes):
+
+    connection = get_connection()
+
+    try:
+        # Check whether the AI summary belongs to this patient
+        summary = connection.execute("""
+            SELECT summary_id
+            FROM AI_Summaries
+            WHERE summary_id = ? AND patient_id = ?
+        """, (summary_id, patient_id)).fetchone()
+
+        if not summary:
+            return False
+
+        # Check whether a review already exists
+        existing_review = connection.execute("""
+            SELECT review_id
+            FROM Doctor_Reviews
+            WHERE patient_id = ? AND summary_id = ?
+            ORDER BY review_id DESC
+            LIMIT 1
+        """, (patient_id, summary_id)).fetchone()
+
+        if existing_review:
+            # Update existing review
+            connection.execute("""
+                UPDATE Doctor_Reviews
+                SET
+                    review_status = 'Reviewed',
+                    doctor_comments = ?,
+                    reviewed_at = CURRENT_TIMESTAMP
+                WHERE review_id = ?
+            """, (doctor_notes, existing_review["review_id"]))
+
+        else:
+            # Insert new review
+            connection.execute("""
+                INSERT INTO Doctor_Reviews (
+                    patient_id,
+                    summary_id,
+                    review_status,
+                    doctor_comments,
+                    reviewed_at
+                )
+                VALUES (?, ?, 'Reviewed', ?, CURRENT_TIMESTAMP)
+            """, (patient_id, summary_id, doctor_notes))
+
+        # Update AI summary status
+        connection.execute("""
+            UPDATE AI_Summaries
+            SET review_status = 'Reviewed'
+            WHERE summary_id = ?
+        """, (summary_id,))
+
+        connection.commit()
+        return True
+
+    finally:
+        connection.close()
+
+
+# ======================================
+# GET DOCTOR REVIEW
+# ======================================
+
+def get_doctor_review(patient_id):
+
+    connection = get_connection()
+
+    review = connection.execute("""
+        SELECT
+            review_id AS id,
+            patient_id,
+            summary_id,
+            review_status,
+            doctor_comments AS doctor_notes,
+            reviewed_at
+        FROM Doctor_Reviews
         WHERE patient_id = ?
-    """, (name, age, gender, contact, patient_id))
-
-    connection.commit()
-
-    if cursor.rowcount > 0:
-        print("Patient information updated successfully!")
-    else:
-        print("Patient not found!")
+        ORDER BY review_id DESC
+        LIMIT 1
+    """, (patient_id,)).fetchone()
 
     connection.close()
 
+    return dict(review) if review else None
+def save_ai_summary(patient_id, history_id, summary_text):
+    connection = get_connection()
 
-# Delete a patient and their medical history
-def delete_patient(patient_id):
-    connection = connect_db()
-    cursor = connection.cursor()
+    try:
+        cursor = connection.execute("""
+            INSERT INTO AI_Summaries (
+                patient_id,
+                history_id,
+                summary_text,
+                generated_at,
+                review_status
+            )
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'Pending')
+        """, (patient_id, history_id, summary_text))
 
-    cursor.execute(
-        "DELETE FROM Medical_History WHERE patient_id = ?",
-        (patient_id,)
-    )
+        summary_id = cursor.lastrowid
+        connection.commit()
 
-    cursor.execute(
-        "DELETE FROM Patients WHERE patient_id = ?",
-        (patient_id,)
-    )
+        return summary_id
 
-    connection.commit()
-    connection.close()
+    finally:
+        connection.close()
+def get_ai_summaries(patient_id):
+    connection = get_connection()
 
-    print("Patient record deleted successfully!")
+    try:
+        summaries = connection.execute("""
+            SELECT
+                summary_id,
+                patient_id,
+                history_id,
+                summary_text,
+                generated_at,
+                review_status
+            FROM AI_Summaries
+            WHERE patient_id = ?
+            ORDER BY summary_id DESC
+        """, (patient_id,)).fetchall()
 
+        return [dict(summary) for summary in summaries]
 
-# Add medical document
-def add_medical_document(patient_id, file_name, document_type=None,
-                         file_path=None, extracted_text=None,
-                         document_date=None):
+    finally:
+        connection.close()
+# ======================================
+# SAVE MEDICAL DOCUMENT DETAILS
+# ======================================
 
-    connection = connect_db()
-    cursor = connection.cursor()
+def add_medical_document(
+    patient_id, file_name, document_type,
+    file_path, extracted_text=None, document_date=None
+):
+    connection = get_connection()
 
-    cursor.execute("""
-        INSERT INTO Medical_Documents
-        (patient_id, file_name, document_type, file_path,
-         extracted_text, document_date)
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (patient_id, file_name, document_type, file_path,
-          extracted_text, document_date))
+    try:
+        cursor = connection.execute("""
+            INSERT INTO Medical_Documents (
+                patient_id,
+                file_name,
+                document_type,
+                file_path,
+                extracted_text,
+                document_date,
+                uploaded_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        """, (
+            patient_id,
+            file_name,
+            document_type,
+            file_path,
+            extracted_text,
+            document_date
+        ))
 
-    document_id = cursor.lastrowid
+        document_id = cursor.lastrowid
+        connection.commit()
 
-    connection.commit()
-    connection.close()
+        return document_id
 
-    print("Medical document added successfully! Document ID:", document_id)
-
-    return document_id
-# View medical documents of a patient
-def view_medical_documents(patient_id):
-    connection = connect_db()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        SELECT * FROM Medical_Documents
-        WHERE patient_id = ?
-    """, (patient_id,))
-
-    documents = cursor.fetchall()
-
-    for document in documents:
-        print(document)
-
-    connection.close()
-# Add AI summary
-def add_ai_summary(patient_id, history_id, summary_text):
-
-    connection = connect_db()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        INSERT INTO AI_Summaries
-        (patient_id, history_id, summary_text)
-        VALUES (?, ?, ?)
-    """, (patient_id, history_id, summary_text))
-
-    summary_id = cursor.lastrowid
-
-    connection.commit()
-    connection.close()
-
-    print("AI summary added successfully! Summary ID:", summary_id)
-
-    return summary_id
-# View AI summaries of a patient
-def view_ai_summaries(patient_id):
-    connection = connect_db()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        SELECT * FROM AI_Summaries
-        WHERE patient_id = ?
-    """, (patient_id,))
-
-    summaries = cursor.fetchall()
-
-    for summary in summaries:
-        print(summary)
-
-    connection.close()
-    # Add patient consent
-def add_consent(patient_id, consent_type, consent_status):
-    connection = connect_db()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        INSERT INTO Consent_Records
-        (patient_id, consent_type, consent_status)
-        VALUES (?, ?, ?)
-    """, (patient_id, consent_type, consent_status))
-
-    connection.commit()
-    print("Consent record added successfully!")
-
-    connection.close()
+    finally:
+        connection.close()
 
 
-# View patient consent records
-def view_consent_records(patient_id):
-    connection = connect_db()
-    cursor = connection.cursor()
+# ======================================
+# GET MEDICAL DOCUMENTS FOR A PATIENT
+# ======================================
 
-    cursor.execute("""
-        SELECT * FROM Consent_Records
-        WHERE patient_id = ?
-    """, (patient_id,))
+def get_medical_documents(patient_id):
+    connection = get_connection()
 
-    records = cursor.fetchall()
+    try:
+        documents = connection.execute("""
+            SELECT
+                document_id,
+                patient_id,
+                file_name,
+                document_type,
+                file_path,
+                extracted_text,
+                document_date,
+                uploaded_at
+            FROM Medical_Documents
+            WHERE patient_id = ?
+            ORDER BY document_id DESC
+        """, (patient_id,)).fetchall()
 
-    for record in records:
-        print(record)
+        return [dict(document) for document in documents]
 
-    connection.close()
-    # Add a triage alert
+    finally:
+        connection.close()
+# ======================================
+# SAVE PATIENT CONSENT RECORD
+# ======================================
+
+def add_consent_record(patient_id, consent_type, consent_status):
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute("""
+            INSERT INTO Consent_Records (
+                patient_id,
+                consent_type,
+                consent_status
+            )
+            VALUES (?, ?, ?)
+        """, (
+            patient_id,
+            consent_type,
+            consent_status
+        ))
+
+        consent_id = cursor.lastrowid
+
+        connection.commit()
+
+        return consent_id
+
+    finally:
+        connection.close()
+
+
+# ======================================
+# GET PATIENT CONSENT RECORDS
+# ======================================
+
+def get_consent_records(patient_id):
+
+    connection = get_connection()
+
+    try:
+        records = connection.execute("""
+            SELECT
+                consent_id,
+                patient_id,
+                consent_type,
+                consent_status,
+                consent_timestamp
+            FROM Consent_Records
+            WHERE patient_id = ?
+            ORDER BY consent_id DESC
+        """, (patient_id,)).fetchall()
+
+        return [dict(record) for record in records]
+
+    finally:
+        connection.close()
+# ======================================
+# SAVE PATIENT TRIAGE ALERT
+# ======================================
+
 def add_triage_alert(patient_id, history_id, alert_description, priority):
-    connection = connect_db()
-    cursor = connection.cursor()
 
-    cursor.execute("""
-        INSERT INTO Triage_Alerts
-        (patient_id, history_id, alert_description, priority)
-        VALUES (?, ?, ?, ?)
-    """, (patient_id, history_id, alert_description, priority))
+    connection = get_connection()
 
-    connection.commit()
-    print("Triage alert added successfully!")
+    try:
+        cursor = connection.execute("""
+            INSERT INTO Triage_Alerts (
+                patient_id,
+                history_id,
+                alert_description,
+                priority
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            patient_id,
+            history_id,
+            alert_description,
+            priority
+        ))
 
-    connection.close()
+        alert_id = cursor.lastrowid
+        connection.commit()
 
+        return alert_id
 
-# View patient triage alerts
-def view_triage_alerts(patient_id):
-    connection = connect_db()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        SELECT * FROM Triage_Alerts
-        WHERE patient_id = ?
-    """, (patient_id,))
-
-    alerts = cursor.fetchall()
-
-    for alert in alerts:
-        print(alert)
-
-    connection.close()
-    # Add doctor review
-def add_doctor_review(summary_id, review_status, doctor_comments):
-    connection = connect_db()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        INSERT INTO Doctor_Reviews
-        (summary_id, review_status, doctor_comments)
-        VALUES (?, ?, ?)
-    """, (summary_id, review_status, doctor_comments))
-
-    connection.commit()
-    print("Doctor review added successfully!")
-
-    connection.close()
+    finally:
+        connection.close()
 
 
-# View doctor reviews
-def view_doctor_reviews(summary_id):
-    connection = connect_db()
-    cursor = connection.cursor()
+# ======================================
+# GET PATIENT TRIAGE ALERTS
+# ======================================
 
-    cursor.execute("""
-        SELECT * FROM Doctor_Reviews
-        WHERE summary_id = ?
-    """, (summary_id,))
+def get_triage_alerts(patient_id):
 
-    reviews = cursor.fetchall()
+    connection = get_connection()
 
-    for review in reviews:
-        print(review)
+    try:
+        alerts = connection.execute("""
+            SELECT
+                alert_id,
+                patient_id,
+                history_id,
+                alert_description,
+                priority,
+                created_at
+            FROM Triage_Alerts
+            WHERE patient_id = ?
+            ORDER BY alert_id DESC
+        """, (patient_id,)).fetchall()
 
-    connection.close()
-    # Main program
-if __name__ == "__main__":
-    create_tables()
-    view_patients()
+        return [dict(alert) for alert in alerts]
+
+    finally:
+        connection.close()

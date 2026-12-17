@@ -220,4 +220,7 @@ __marimo__/
 .streamlit/secrets.toml
 # Mini project files
 database/patients.db
+uploads/database/patients_backup.db
+database/patients_backup.db
+
 uploads/
