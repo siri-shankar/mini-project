@@ -258,7 +258,12 @@ async function loadDoctorReview(patientId) {
         }
 
         if (doctorNotes) {
-            doctorNotes.value = review.doctor_notes || "";
+            if (isDoctor) {
+                doctorNotes.value = review.doctor_notes || "";
+            } else {
+                doctorNotes.value = "";
+                doctorNotes.disabled = true;
+            }
         }
 
         const reviewedBy = document.getElementById("reviewedBy");
