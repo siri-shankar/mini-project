@@ -1,124 +1,148 @@
+
 import sqlite3
+import sys
+import os
 
-DB_PATH = "database/patients.db"
+REQUIRED_TABLES = [
+    "Patients",
+    "Medical_History",
+    "Medical_Documents",
+    "AI_Summaries",
+    "Consent_Records",
+    "Triage_Alerts",
+    "Doctor_Reviews"
+]
 
-def migrate_database():
-    connection = sqlite3.connect(DB_PATH)
-    cursor = connection.cursor()
+
+def migrate_database(db_path):
+
+    if not os.path.exists(db_path):
+        raise FileNotFoundError(f"Database not found: {db_path}")
+
+    connection = sqlite3.connect(db_path)
+    connection.execute("PRAGMA foreign_keys = OFF")
 
     try:
-        # Temporarily disable foreign-key checks for table migration
-        cursor.execute("PRAGMA foreign_keys = OFF")
+        cursor = connection.cursor()
         cursor.execute("BEGIN IMMEDIATE")
 
-        # Stop if migration tables already exist
-        existing = [
-            row[0] for row in cursor.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        ]
+        # ======================================
+        # UPDATE PATIENTS TABLE
+        # ======================================
 
-        if any(name.endswith("_new") for name in existing):
-            raise Exception("Migration tables already exist. Stop and check first.")
+        patient_columns = {
+            row[1] for row in cursor.execute(
+                "PRAGMA table_info(Patients)"
+            )
+        }
 
-        # 1. Create Patients table
+        additions = {
+            "dob": "TEXT",
+            "email": "TEXT",
+            "language": "TEXT",
+            "address": "TEXT",
+            "consent": "INTEGER NOT NULL DEFAULT 0"
+        }
+
+        for column, definition in additions.items():
+            if column not in patient_columns:
+                cursor.execute(
+                    f"ALTER TABLE Patients ADD COLUMN "
+                    f"{column} {definition}"
+                )
+
+        # Update patient consent using latest consent record
+                # Update patient consent only when a consent record exists
         cursor.execute("""
-            CREATE TABLE Patients_new (
-                patient_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                age INTEGER,
-                gender TEXT,
-                contact TEXT,
-                dob TEXT,
-                email TEXT,
-                language TEXT,
-                address TEXT,
-                consent INTEGER DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            UPDATE Patients
+            SET consent = CASE
+                WHEN (
+                    SELECT LOWER(consent_status)
+                    FROM Consent_Records
+                    WHERE Consent_Records.patient_id = Patients.patient_id
+                    ORDER BY consent_id DESC
+                    LIMIT 1
+                ) IN ('granted', 'yes', 'true', '1')
+                THEN 1
+                ELSE 0
+            END
+            WHERE EXISTS (
+                SELECT 1
+                FROM Consent_Records
+                WHERE Consent_Records.patient_id = Patients.patient_id
             )
         """)
 
-        # 2. Create Medical History table
-        cursor.execute("""
-            CREATE TABLE Medical_History_new (
-                history_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_id INTEGER NOT NULL,
-                chief_complaint TEXT,
-                symptoms TEXT,
-                previous_illnesses TEXT,
-                medications TEXT,
-                allergies TEXT,
-                family_history TEXT,
-                personal_history TEXT,
-                history_text TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (patient_id)
-                    REFERENCES Patients(patient_id)
-            )
-        """)
+        # ======================================
+        # UPDATE MEDICAL HISTORY TABLE
+        # ======================================
 
-        # 3. Create Medical Documents table
-        cursor.execute("""
-            CREATE TABLE Medical_Documents_new (
-                document_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_id INTEGER NOT NULL,
-                file_name TEXT NOT NULL,
-                document_type TEXT,
-                file_path TEXT,
-                extracted_text TEXT,
-                document_date DATE,
-                uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (patient_id)
-                    REFERENCES Patients(patient_id)
+        history_columns = {
+            row[1] for row in cursor.execute(
+                "PRAGMA table_info(Medical_History)"
             )
-        """)
+        }
 
-        # 4. Create AI Summaries table
-        cursor.execute("""
-            CREATE TABLE AI_Summaries_new (
-                summary_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_id INTEGER NOT NULL,
-                history_id INTEGER,
-                summary_text TEXT NOT NULL,
-                generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                review_status TEXT DEFAULT 'Pending',
-                FOREIGN KEY (patient_id)
-                    REFERENCES Patients(patient_id),
-                FOREIGN KEY (history_id)
-                    REFERENCES Medical_History(history_id)
+        if "history_text" not in history_columns:
+            cursor.execute("""
+                ALTER TABLE Medical_History
+                ADD COLUMN history_text TEXT
+            """)
+
+        # ======================================
+        # CHECK DOCTOR REVIEWS SCHEMA
+        # ======================================
+
+        review_columns = {
+            row[1] for row in cursor.execute(
+                "PRAGMA table_info(Doctor_Reviews)"
             )
-        """)
+        }
 
-        # 5. Create Consent Records table
-        cursor.execute("""
-            CREATE TABLE Consent_Records_new (
-                consent_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_id INTEGER NOT NULL,
-                consent_type TEXT,
-                consent_status TEXT NOT NULL,
-                consent_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (patient_id)
-                    REFERENCES Patients(patient_id)
+        has_patient_id = "patient_id" in review_columns
+
+        # ======================================
+        # VALIDATE EXISTING REVIEWS
+        # ======================================
+
+        if has_patient_id:
+            orphan_count = cursor.execute("""
+                SELECT COUNT(*)
+                FROM Doctor_Reviews dr
+                LEFT JOIN AI_Summaries s
+                    ON dr.summary_id = s.summary_id
+                WHERE dr.summary_id IS NOT NULL
+                AND (
+                    s.summary_id IS NULL
+                    OR s.patient_id != dr.patient_id
+                )
+            """).fetchone()[0]
+
+        else:
+            orphan_count = cursor.execute("""
+                SELECT COUNT(*)
+                FROM Doctor_Reviews dr
+                LEFT JOIN AI_Summaries s
+                    ON dr.summary_id = s.summary_id
+                WHERE dr.summary_id IS NOT NULL
+                AND s.summary_id IS NULL
+            """).fetchone()[0]
+
+        if orphan_count:
+            raise ValueError(
+                f"Found {orphan_count} reviews with invalid "
+                "AI summary references."
             )
-        """)
 
-        # 6. Create Triage Alerts table
-        cursor.execute("""
-            CREATE TABLE Triage_Alerts_new (
-                alert_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                patient_id INTEGER NOT NULL,
-                history_id INTEGER,
-                alert_description TEXT,
-                priority TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (patient_id)
-                    REFERENCES Patients(patient_id),
-                FOREIGN KEY (history_id)
-                    REFERENCES Medical_History(history_id)
-            )
-        """)
+        # ======================================
+        # REBUILD DOCTOR REVIEWS TABLE
+        # summary_id IS NOW NULLABLE
+        # ======================================
 
-        # 7. Create Doctor Reviews table
+        cursor.execute(
+            "DROP TABLE IF EXISTS Doctor_Reviews_new"
+        )
+
         cursor.execute("""
             CREATE TABLE Doctor_Reviews_new (
                 review_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -134,76 +158,134 @@ def migrate_database():
             )
         """)
 
-        # Copy all existing patients
-        cursor.execute("""
-            INSERT INTO Patients_new (
-                patient_id, name, age, gender, contact,
-                dob, email, language, address, consent
-            )
-            SELECT
-                id, name, age, gender, phone,
-                dob, email, language, address, consent
-            FROM patients
-        """)
+        # Old schema gets patient_id from AI_Summaries.
+        # New schema keeps the original patient_id.
+        if has_patient_id:
+            patient_expression = "dr.patient_id"
+        else:
+            patient_expression = "s.patient_id"
 
-        # Copy all existing medical histories
-        cursor.execute("""
-            INSERT INTO Medical_History_new (
-                history_id, patient_id, history_text, created_at
-            )
-            SELECT id, patient_id, history_text, created_at
-            FROM histories
-        """)
-
-        # Preserve existing doctor reviews.
-        # summary_id is NULL because old reviews were not linked to summaries.
-        cursor.execute("""
+        # Preserve every review, including NULL summaries
+        cursor.execute(f"""
             INSERT INTO Doctor_Reviews_new (
-                review_id, patient_id, summary_id,
-                review_status, doctor_comments, reviewed_at
+                review_id,
+                patient_id,
+                summary_id,
+                review_status,
+                doctor_comments,
+                reviewed_at
             )
             SELECT
-                id, patient_id, NULL,
-                review_status, doctor_notes, reviewed_at
-            FROM doctor_reviews
+                dr.review_id,
+                {patient_expression},
+                dr.summary_id,
+                dr.review_status,
+                dr.doctor_comments,
+                dr.reviewed_at
+            FROM Doctor_Reviews dr
+            LEFT JOIN AI_Summaries s
+                ON dr.summary_id = s.summary_id
         """)
 
-        # Remove old tables, starting with child tables
-        cursor.execute("DROP TABLE doctor_reviews")
-        cursor.execute("DROP TABLE histories")
-        cursor.execute("DROP TABLE patients")
+        # Ensure no review was copied without a patient
+        missing_patient = cursor.execute("""
+            SELECT COUNT(*)
+            FROM Doctor_Reviews_new
+            WHERE patient_id IS NULL
+        """).fetchone()[0]
 
-        # Rename the new tables to the agreed names
-        table_names = [
-            "Patients",
-            "Medical_History",
-            "Medical_Documents",
-            "AI_Summaries",
-            "Consent_Records",
-            "Triage_Alerts",
-            "Doctor_Reviews"
-        ]
-
-        for name in table_names:
-            cursor.execute(
-                f"ALTER TABLE {name}_new RENAME TO {name}"
+        if missing_patient:
+            raise ValueError(
+                "Some historical reviews have no patient ID. "
+                "Migration stopped to protect the records."
             )
 
-        # Check that all foreign keys are valid
-        problems = cursor.execute(
+        cursor.execute("DROP TABLE Doctor_Reviews")
+
+        cursor.execute("""
+            ALTER TABLE Doctor_Reviews_new
+            RENAME TO Doctor_Reviews
+        """)
+
+        # ======================================
+        # REMOVE OLD DOCTORS TABLE
+        # ======================================
+
+        cursor.execute("DROP TABLE IF EXISTS Doctors")
+
+        # ======================================
+        # VERIFY REQUIRED TABLES
+        # ======================================
+
+        existing_tables = {
+            row[0] for row in cursor.execute("""
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table'
+            """)
+        }
+
+        missing = set(REQUIRED_TABLES) - existing_tables
+
+        if missing:
+            raise ValueError(
+                f"Missing tables: {sorted(missing)}"
+            )
+
+        if "Doctors" in existing_tables:
+            raise ValueError("Doctors table still exists.")
+
+        # ======================================
+        # VERIFY FOREIGN KEYS
+        # ======================================
+
+        violations = cursor.execute(
             "PRAGMA foreign_key_check"
         ).fetchall()
 
-        if problems:
-            raise Exception(f"Foreign-key errors found: {problems}")
+        if violations:
+            raise ValueError(
+                f"Foreign-key violations: {violations}"
+            )
 
         connection.commit()
-        print("Database migration completed successfully!")
 
-    except Exception as error:
+        print("\nMigration completed successfully!")
+        print("Seven required tables verified.")
+        print("Doctors table removed.")
+        print("Foreign-key check passed.")
+
+        print("\nDatabase record counts:")
+
+        for table in REQUIRED_TABLES:
+            count = cursor.execute(
+                f"SELECT COUNT(*) FROM {table}"
+            ).fetchone()[0]
+
+            print(f"{table}: {count} records")
+
+        # Verify historical NULL-summary reviews
+        historical_reviews = cursor.execute("""
+            SELECT review_id, patient_id, summary_id,
+                   doctor_comments
+            FROM Doctor_Reviews
+            WHERE summary_id IS NULL
+        """).fetchall()
+
+        print(
+            f"\nHistorical reviews with NULL summary_id: "
+            f"{len(historical_reviews)}"
+        )
+
+        for review in historical_reviews:
+            print(
+                f"Review ID: {review[0]}, "
+                f"Patient ID: {review[1]}, "
+                f"Summary ID: {review[2]}"
+            )
+
+    except Exception:
         connection.rollback()
-        print("Migration failed:", error)
-        print("Changes rolled back. Your original database is preserved.")
         raise
 
     finally:
@@ -211,4 +293,12 @@ def migrate_database():
 
 
 if __name__ == "__main__":
-    migrate_database()
+
+    if len(sys.argv) != 2:
+        print(
+            "Usage: python3 migrate_database.py "
+            "path/to/database.db"
+        )
+        sys.exit(1)
+
+    migrate_database(sys.argv[1])

@@ -25,7 +25,7 @@ app.secret_key = os.environ.get(
 
 DOCTOR_EMAIL = "doctor@medikiosk.com"
 
-DOCTOR_PASSWORD_HASH = "pbkdf2:sha256:260000$AxS6MiaVWjZDQ6Ql$06eea1e4830a20f2786f48d0b6b8d8bd63ba262e04615e3732d5ab0c518b8b97"# DOCTOR SESSION AUTHENTICATION
+DOCTOR_PASSWORD_HASH = "pbkdf2:sha256:260000$3Kghc0me3HRs6Cbt$2c706f11c0ec7e7e97133bd59dee32eae62adf654d2302886ae4ebbfff3d58b1"
 # ======================================
 
 def doctor_required(func):
