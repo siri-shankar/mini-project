@@ -52,6 +52,7 @@ def migrate_database(db_path):
                 )
 
         # Update patient consent using latest consent record
+                # Update patient consent only when a consent record exists
         cursor.execute("""
             UPDATE Patients
             SET consent = CASE
@@ -65,6 +66,11 @@ def migrate_database(db_path):
                 THEN 1
                 ELSE 0
             END
+            WHERE EXISTS (
+                SELECT 1
+                FROM Consent_Records
+                WHERE Consent_Records.patient_id = Patients.patient_id
+            )
         """)
 
         # ======================================
