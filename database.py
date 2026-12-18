@@ -108,7 +108,7 @@ def create_table():
             CREATE TABLE IF NOT EXISTS Doctor_Reviews (
                 review_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 patient_id INTEGER NOT NULL,
-                summary_id INTEGER NOT NULL,
+               summary_id INTEGER,
                 review_status TEXT DEFAULT 'Pending',
                 doctor_comments TEXT,
                 reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
